@@ -366,11 +366,11 @@ function UI:KeyScreen(opts)
 		Position = offset(28, place.Supported and 348 or 232), Size = UDim2.new(1, -56, 0, 22), TextColor3 = Theme.Dim, TextSize = 15, TextWrapped = true, TextXAlignment = MID,
 	})
 	if opts.Link then
-		local link = button(body, { Position = offset(28, tall - 44), Size = UDim2.new(1, -56, 0, 24), Text = "Copy website link", TextSize = 15 })
+		local link = button(body, { Position = offset(28, tall - 44), Size = UDim2.new(1, -56, 0, 24), Text = opts.LinkText or "Copy website link", TextSize = 15 })
 		link.Activated:Connect(function()
 			local ok = pcall(function() setclipboard(opts.Link) end)
-			link.Text = ok and "Copied" or opts.Link
-			task.delay(2, function() if link.Parent then link.Text = "Copy website link" end end)
+			link.Text = ok and (opts.LinkText and "Link copied. Open it in your browser" or "Copied") or opts.Link
+			task.delay(opts.LinkText and 4 or 2, function() if link.Parent then link.Text = opts.LinkText or "Copy website link" end end)
 		end)
 	end
 	local function finish(key)

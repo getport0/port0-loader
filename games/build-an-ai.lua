@@ -234,7 +234,7 @@ local function newComputers() -- a whole computer from parts, for every card and
 			end)
 			for _, card in ipairs(case and shop.Gpu or {}) do
 				if card.Row.Form == nil and unlocked(card) then
-					local watts = n * (card.Row.Watts or 0) + (board.Row.Watts or 0) + (cpu.Row.Watts or 0) + (fan.Row.Watts or 0) + 15
+					local watts = n * (card.Row.Watts or 0) + (board.Row.Watts or 0) + (cpu.Row.Watts or 0) + (fan.Row.Watts or 0) + (cooler.Row.Watts or 0) + (drive.Row.Watts or 0) + 45 -- memory and a second fan draw some too
 					local psu = cheapest("Psu", function(x) return (x.CapacityWatts or 0) >= watts end)
 					local ram = cheapest("Ram", function(x) return (x.RamGB or 0) >= n * (card.Row.RamNeedGB or 0) end)
 					if psu and ram then
@@ -251,7 +251,7 @@ local function newComputers() -- a whole computer from parts, for every card and
 	return list
 end
 -- what a stopped computer is missing, and the cheapest part that fixes it. nil when it's already lying on your lot
-local NEEDS = { NoStorage = "Storage", NoCpu = "Cpu", NoCooler = "Cooler", NoRam = "Ram", NoPsu = "Psu", NoGpu = "Gpu", NoMotherboard = "Motherboard", NoBoard = "Motherboard", NoFan = "Fan" }
+local NEEDS = { NoStorage = "Storage", NoCpu = "Cpu", NoCooler = "Cooler", NoRam = "Ram", NoPsu = "Psu", NoGpu = "Gpu", NoMotherboard = "Motherboard", NoBoard = "Motherboard", NoFan = "Fan", PsuTooSmall = "Psu" }
 local function missing(pc)
 	local lead = pc.need == "NoPower" and "Power" or pc.need == "NoNetwork" and "Net" or nil
 	local kind = NEEDS[pc.need]
@@ -264,6 +264,14 @@ local function missing(pc)
 			if c:GetAttribute("PortType") == lead then for _, e in ipairs(c:GetChildren()) do if e:GetAttribute("Kind") == "Plug" and e:GetAttribute("State") ~= "Plugged" then return nil end end end
 		end
 		return Eco.Item(lead .. "Lead")
+	end
+	if pc.need == "PsuTooSmall" then -- it has one, but a bigger one is needed
+		local function strong(row) return row and row.Kind == "Psu" and row.Form == nil and (row.CapacityWatts or 0) >= pc.info.draw end
+		for _, o in ipairs(myLot.Objects:GetChildren()) do
+			local box = o:GetAttribute("Kind") == "Box"
+			if strong(Machine.Part(box and o:GetAttribute("Contains") or o:GetAttribute("PartId") or "")) and not (box and o:GetAttribute("Open") == true) then return nil end
+		end
+		return cheapest("Psu", strong)
 	end
 	for _, o in ipairs(myLot.Objects:GetChildren()) do
 		local held = o:GetAttribute("Kind") == "Box" and Machine.Part(o:GetAttribute("Contains") or "")
@@ -428,7 +436,7 @@ Set:Toggle({ Name = "Tell me when my AI is done", Default = true, Flag = "Done",
 
 ---------------------------------------------------------------- keeping it up to date
 function name(p) return p.board and p.board.Name .. " + " .. p.item.Name or p.new and "New PC with " .. (p.new > 1 and p.new .. "x " or "") .. p.item.Name or p.item.Name end
-local WHY = { NoNetwork = "no network cable", NoPower = "no power" }
+local WHY = { PsuTooSmall = "a bigger power supply", NoNetwork = "no network cable", NoPower = "no power" }
 function reason(id) return WHY[id] or (id:gsub("(%l)(%u)", "%1 %2"):lower()) end
 local function describe(p)
 	local how = p.board and "a bigger motherboard for your " .. p.pc.title .. ", then a second card in it" or p.new and "all parts: " .. p.parts or p.built and "ready-made computer" or p.out and "replaces " .. p.out.Name or "goes in an open slot"
@@ -537,7 +545,7 @@ local function farm(top, broken, have)
 				end
 			end
 			local part = nil
-			for _, pc in ipairs(cfg.buy and not ordering and pcs or {}) do if not part and not pc.running and pc.info.parts > 2 then part = missing(pc) end end
+			for _, pc in ipairs(cfg.buy and not ordering and pcs or {}) do if not part and not pc.running and pc.info.parts > 0 then part = missing(pc) end end
 			part = part and (not waiting or clock - waitingSince > 150) and part or nil -- right after an order it may just be in the mail
 			if part and part.Price <= have then orderFix(part) end -- a stopped computer comes before "always keep"
 			if waiting and owned() > waiting then waiting, target, tried[targetKey or ""] = nil, nil, nil wrote("Upgrade is in, looking for the next one") end
@@ -977,13 +985,14 @@ function nextJob() -- the first useful thing to do: { key, text, run }
 			bot.swap = nil
 		end
 	end
-	for _, x in ipairs(saving and {} or machines) do
-		for _, k in ipairs(Machine.Sockets(x.m)) do
+	for _, x in ipairs(machines) do
+		local weak = x.case:GetAttribute("Need") == "PsuTooSmall" -- this one can't wait
+		for _, k in ipairs((weak or not saving) and Machine.Sockets(x.m) or {}) do
 			local old = k.Part and Machine.Part(k.Part.Id)
 			if old and (old.Kind == "Gpu" or old.Kind == "Psu" or old.Kind == "Ram" or old.Kind == "Motherboard") then
 				for _, p in ipairs(parts) do
 					local good, fits = pcall(Machine.Fits, p.row, k)
-					if p.row.Kind == old.Kind and not covered[p.uid] and not bot.never[p.uid] and good and fits and grade(p.row) > grade(old) and not (Machine.FindSocket(x.m, p.obj:GetAttribute("PartId")) and powered(x.m, p.row)) and powered(x.m, p.row, old) then
+					if p.row.Kind == old.Kind and (not saving or p.row.Kind == "Psu") and not covered[p.uid] and not bot.never[p.uid] and good and fits and grade(p.row) > grade(old) and not (Machine.FindSocket(x.m, p.obj:GetAttribute("PartId")) and powered(x.m, p.row)) and powered(x.m, p.row, old) then
 						bot.swap = { case = x.uid, path = k.Path, part = p.uid, at = os.clock() }
 						return nextJob()
 					end

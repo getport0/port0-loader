@@ -1,5 +1,5 @@
 -- Port0 UI 1.0. UI:Window{Title,Subtitle,Key,OnClose} -> :Tab(name, icon, info) -> elements:
--- Section Label Profile Stats Button Toggle Slider Dropdown Input Keybind Color Chat. Also UI:Notify, :Splash, :KeyScreen, :Status.
+-- Section Label Profile Stats Button Toggle Slider Dropdown Input Keybind Color Chat. Also UI:Notify, :Splash, :KeyScreen, :Popup3D, :Status.
 -- Loops go inside a toggle: Callback = function(on, active) while active() do task.wait() end end
 local TweenService, UIS, RunService = game:GetService("TweenService"), game:GetService("UserInputService"), game:GetService("RunService")
 local Http, Players = game:GetService("HttpService"), game:GetService("Players")
@@ -212,6 +212,80 @@ function UI:Splash(note)
 	p.show(false)
 	task.wait(0.2)
 	p.root:Destroy()
+end
+
+-- A card that floats in the 3D world in front of the camera and leans with the mouse. Yields; returns true for Yes, false for No.
+-- opts: Title, Info, Text, Yes, No
+function UI:Popup3D(opts)
+	local W, H, PX = 4.4, 2.8, 200 -- studs, studs, pixels per stud (the layout below is drawn at 100 and doubled, so it stays sharp)
+	local STEP = "Port0Popup"
+	local sheets, holder = {}, new("Model", { Name = "Port0" }, workspace)
+	local function sheet(w, h, place, z)
+		local part = new("Part", {
+			Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, CFrame = CFrame.new(0, 1e4, 0), Size = Vector3.new(w, h, 0.05), Transparency = 1,
+		}, holder)
+		local gui = new("SurfaceGui", {
+			Active = true, Adornee = part, AlwaysOnTop = true, Face = Enum.NormalId.Back, LightInfluence = 0, Name = "Port0Popup", PixelsPerStud = PX, ResetOnSpawn = false,
+			SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, ZOffset = z,
+		}, Screen.Parent)
+		sheets[#sheets + 1] = { part = part, gui = gui, place = place }
+		local area = frame(gui, { Size = offset(w * 100, h * 100) })
+		new("UIScale", { Scale = PX / 100 }, area)
+		return area
+	end
+	for i = 5, 1, -1 do -- the card's thickness
+		round(frame(sheet(W, H, CFrame.new(0, 0, -i * 0.035), -i), { BackgroundColor3 = i == 5 and Theme.Line or Theme.Hover, Position = offset(2, 2), Size = UDim2.new(1, -4, 1, -4) }), 18)
+	end
+	local face = round(frame(sheet(W, H, CFrame.new(), 0), { BackgroundColor3 = Theme.Back, Position = offset(2, 2), Size = UDim2.new(1, -4, 1, -4) }), 18)
+	edge(face)
+	local tile = round(frame(sheet(1, 1, CFrame.new(-W / 2 + 0.78, H / 2 - 0.78, 0.3), 2), { BackgroundColor3 = Theme.Back, Position = offset(4, 4), Size = UDim2.new(1, -8, 1, -8) }), 22)
+	edge(tile)
+	self:Mark(tile, 54, { AnchorPoint = CENTER, Position = scale(0.5, 0.5) })
+
+	text(face, opts.Title or "Port0", { Font = HEAD, Position = offset(148, 44), Size = UDim2.new(1, -172, 0, 34), TextSize = 28 })
+	text(face, opts.Info or "", { Position = offset(148, 80), Size = UDim2.new(1, -172, 0, 22), TextColor3 = Theme.Dim, TextSize = 17 })
+	text(face, opts.Text or "", { Position = offset(28, 144), Size = UDim2.new(1, -56, 0, 44), TextSize = 17, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+	local answer
+	local function choice(label, x, main, value)
+		local rest, hover = main and Theme.Accent or Theme.Row, main and rgb(214, 214, 218) or Theme.Hover
+		local b = round(button(face, { BackgroundColor3 = rest, Position = UDim2.new(x, x == 0 and 26 or 6, 1, -76), Size = UDim2.new(0.5, -32, 0, 50) }), 12)
+		if not main then edge(b) end
+		text(b, label, { Font = Enum.Font.BuilderSansBold, Size = scale(1, 1), TextColor3 = main and Theme.Back or Theme.Text, TextSize = 18, TextXAlignment = MID })
+		press(b, b)
+		b.MouseEnter:Connect(function() tween(b, 0.2, { BackgroundColor3 = hover }) end)
+		b.MouseLeave:Connect(function() tween(b, 0.2, { BackgroundColor3 = rest }) end)
+		b.Activated:Connect(function() if answer == nil then answer = value end end)
+	end
+	choice(opts.Yes or "Load script", 0, true, true)
+	choice(opts.No or "Not now", 0.5, false, false)
+
+	-- everything below is relative to the camera, so walking around never shakes the card
+	local at, turn, speed, born = Vector3.new(0, -2.6, -1), Vector3.new(-1.1, 0.5, 0), Vector3.zero, os.clock()
+	RunService:BindToRenderStep(STEP, 2000, function(dt)
+		local cam = workspace.CurrentCamera
+		if not cam then return end
+		dt = math.min(dt, 1 / 20)
+		UIS.MouseBehavior, UIS.MouseIconEnabled = Enum.MouseBehavior.Default, true
+		local view, mouse = cam.ViewportSize, UIS:GetMouseLocation()
+		local aspect, lens = view.X / math.max(view.Y, 1), math.tan(math.rad(cam.FieldOfView) / 2)
+		local away = math.max(W / (2 * (aspect >= 1.3 and 0.36 or 0.86) * lens * aspect), H / (2 * 0.62 * lens))
+		local nx = math.clamp((mouse.X / math.max(view.X, 1) - 0.5) * 2, -1, 1)
+		local ny = math.clamp((mouse.Y / math.max(view.Y, 1) - 0.5) * 2, -1, 1)
+		local t = os.clock() - born
+		local goal = answer == nil and Vector3.new(0, math.sin(t * 1.6) * 0.035, 0) or Vector3.new(0, -away * lens * 2.2, 0)
+		local lean = answer == nil and Vector3.new(ny * 0.16, nx * 0.24, math.sin(t * 1.1) * 0.008) or Vector3.new(0.9, 0, 0.12)
+		speed = speed + ((goal - at) * 90 - speed * 15) * dt
+		at = at + speed * dt
+		turn = turn:Lerp(lean, 1 - math.exp(-7 * dt))
+		local base = cam.CFrame * CFrame.new(at.X, at.Y, at.Z - away) * CFrame.Angles(turn.X, turn.Y, turn.Z)
+		for _, s in ipairs(sheets) do s.part.CFrame = base * s.place end
+	end)
+	repeat task.wait() until answer ~= nil or destroyed
+	if not destroyed then task.wait(0.45) end
+	RunService:UnbindFromRenderStep(STEP)
+	holder:Destroy()
+	for _, s in ipairs(sheets) do s.gui:Destroy() end
+	return answer == true
 end
 
 -- The loader screen. Yields; returns the key once Check(key) says yes, or nil if closed. Check returns ok, message.

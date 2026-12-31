@@ -1,5 +1,5 @@
 -- Port0 UI 1.0. UI:Window{Title,Subtitle,Key,OnClose} -> :Tab(name, icon, info) -> elements:
--- Section Label Profile Stats Button Toggle Slider Dropdown Input Keybind Color Chat. Also UI:Notify, :Splash, :KeyScreen, :Popup3D, :Games, :Status.
+-- Card List Section Label Profile Stats Button Toggle Slider Dropdown Input Keybind Color Chat. Also UI:Notify, :Splash, :KeyScreen, :Popup3D, :Games, :Status.
 -- Loops go inside a toggle: Callback = function(on, active) while active() do task.wait() end end
 local TweenService, UIS, RunService = game:GetService("TweenService"), game:GetService("UserInputService"), game:GetService("RunService")
 local Http, Players = game:GetService("HttpService"), game:GetService("Players")
@@ -17,8 +17,8 @@ local AUTO = Enum.AutomaticSize.Y
 local UI = {
 	Version = "1.0.0", Flags = {},
 	Theme = {
-		Back = rgb(10, 10, 11), Row = rgb(18, 18, 20), Hover = rgb(27, 27, 30), Well = rgb(6, 6, 7), Line = rgb(39, 39, 43),
-		Text = rgb(244, 244, 245), Dim = rgb(148, 148, 157), Accent = rgb(250, 250, 250), Good = rgb(74, 222, 128), Bad = rgb(248, 113, 113),
+		Back = rgb(11, 11, 14), Side = rgb(15, 15, 19), Row = rgb(20, 20, 25), Hover = rgb(31, 31, 38), Well = rgb(8, 8, 10), Line = rgb(38, 38, 46),
+		Text = rgb(245, 245, 247), Dim = rgb(152, 152, 166), Accent = rgb(250, 250, 250), Good = rgb(74, 222, 128), Bad = rgb(248, 113, 113), Warn = rgb(250, 204, 21), Info = rgb(96, 165, 250),
 	},
 	Icons = {
 		home = 10723407389, eye = 10723346959, users = 10747373426, palette = 10734910430, camera = 10709789686, gamepad = 10723395457,
@@ -67,6 +67,11 @@ local function text(parent, content, props)
 		BackgroundTransparency = 1, Font = BODY, Text = content, TextColor3 = Theme.Text, TextSize = 16, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd,
 	}, props), parent)
 end
+local function soft(obj) -- a card that is a touch lighter at the top
+	new("UIGradient", { Color = ColorSequence.new(WHITE, rgb(214, 214, 222)), Rotation = 90 }, obj)
+	return obj
+end
+local function tone(name) return name == "good" and Theme.Good or name == "bad" and Theme.Bad or name == "warn" and Theme.Warn or name == "info" and Theme.Info or name == "dim" and Theme.Dim or nil end
 local function wrapped(parent, content, props)
 	return text(parent, content, merge({ AutomaticSize = AUTO, Size = UDim2.new(1, 0, 0, 0), TextTruncate = Enum.TextTruncate.None, TextWrapped = true }, props))
 end
@@ -472,7 +477,8 @@ function Tab:_group(name, info)
 	stack(wrap, 7)
 	if name then text(wrap, name, { Font = Enum.Font.BuilderSansBold, LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 22), TextSize = 17, TextYAlignment = Enum.TextYAlignment.Bottom }) end
 	if info then wrapped(wrap, info, { LayoutOrder = 2, TextColor3 = Theme.Dim, TextSize = 15 }) end
-	local card = round(frame(wrap, { AutomaticSize = AUTO, BackgroundColor3 = Theme.Row, LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 0) }), 12)
+	local card = round(frame(wrap, { AutomaticSize = AUTO, BackgroundColor3 = Theme.Row, LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 0) }), 14)
+	soft(card)
 	edge(card)
 	stack(card, 0)
 	self._card = { wrap = wrap, card = card, count = 0, rows = {} }
@@ -541,17 +547,158 @@ function Tab:Profile(note)
 end
 function Tab:Stats(names) -- h:Set(name, value) updates one
 	self._card = nil
-	local grid = frame(self._page, { LayoutOrder = self:_next(), Size = UDim2.new(1, 0, 0, math.ceil(#names / 2) * 72 - 8) })
-	new("UIGridLayout", { CellPadding = offset(8, 8), CellSize = UDim2.new(0.5, -4, 0, 64), SortOrder = Enum.SortOrder.LayoutOrder }, grid)
+	local grid = frame(self._page, { LayoutOrder = self:_next(), Size = UDim2.new(1, 0, 0, math.ceil(#names / 2) * 78 - 8) })
+	new("UIGridLayout", { CellPadding = offset(8, 8), CellSize = UDim2.new(0.5, -4, 0, 70), SortOrder = Enum.SortOrder.LayoutOrder }, grid)
 	local values = {}
 	for i, name in ipairs(names) do
-		local tile = round(frame(grid, { BackgroundColor3 = Theme.Row, LayoutOrder = i }), 12)
+		local tile = soft(round(frame(grid, { BackgroundColor3 = Theme.Row, LayoutOrder = i }), 14))
 		edge(tile)
-		text(tile, name, { Position = offset(16, 11), Size = UDim2.new(1, -32, 0, 17), TextColor3 = Theme.Dim, TextSize = 14 })
-		values[name] = text(tile, "-", { Font = HEAD, Position = offset(16, 30), Size = UDim2.new(1, -32, 0, 22), TextSize = 17 })
+		text(tile, name, { Position = offset(16, 12), Size = UDim2.new(1, -32, 0, 17), TextColor3 = Theme.Dim, TextSize = 14 })
+		values[name] = text(tile, "-", { Font = HEAD, Position = offset(16, 32), Size = UDim2.new(1, -32, 0, 26), TextSize = 20 })
 	end
 	local h = handle(grid, grid)
-	function h:Set(name, v) v = tostring(v) if values[name].Text ~= v then values[name].Text = v end end
+	function h:Set(name, v, color)
+		v = tostring(v)
+		if values[name].Text ~= v then values[name].Text = v end
+		values[name].TextColor3 = tone(color) or Theme.Text
+	end
+	return h
+end
+-- A big card for the one thing that matters. h:Set{ Tag, Title, Text, Tone, Chips = { { "Name", "value", tone } }, Bar = 0-1, Action }
+-- opts.OnAction runs when the button is pressed. The button only shows while Action (its text) is set.
+function Tab:Card(opts)
+	opts = opts or {}
+	self._card = nil
+	local card = soft(round(frame(self._page, { AutomaticSize = AUTO, BackgroundColor3 = Theme.Row, LayoutOrder = self:_next(), Size = UDim2.new(1, 0, 0, 0) }), 16))
+	local line = edge(card)
+	pad(card, 18, 16, 18, 16)
+	stack(card, 8)
+	local tag = text(card, "", { Font = Enum.Font.BuilderSansBold, LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 16), TextSize = 13 })
+	local title = wrapped(card, "", { Font = HEAD, LayoutOrder = 2, TextColor3 = Theme.Text, TextSize = 21 })
+	local body = wrapped(card, "", { LayoutOrder = 3, TextColor3 = Theme.Dim, TextSize = 16 })
+	local bar = round(frame(card, { BackgroundColor3 = Theme.Line, LayoutOrder = 4, Size = UDim2.new(1, 0, 0, 8), Visible = false }), 4)
+	local fill = round(frame(bar, { BackgroundColor3 = Theme.Accent, Size = scale(0, 1) }), 4)
+	local chips = frame(card, { LayoutOrder = 5, Size = UDim2.new(1, 0, 0, 52), Visible = false })
+	local grid = new("UIGridLayout", { CellPadding = offset(8, 8), CellSize = UDim2.new(0.25, -6, 0, 52), SortOrder = Enum.SortOrder.LayoutOrder }, chips)
+	local go = round(button(card, { BackgroundColor3 = Theme.Accent, LayoutOrder = 6, Size = UDim2.new(1, 0, 0, 40), Visible = false }), 10)
+	local goText = text(go, "", { Font = Enum.Font.BuilderSansBold, Size = scale(1, 1), TextColor3 = Theme.Back, TextSize = 17, TextXAlignment = MID })
+	press(go, goText)
+	go.Activated:Connect(function() fire(opts.OnAction) end)
+	local tiles, h = {}, handle(card, title)
+	local function put(label, v) v = v and tostring(v) or "" label.Visible = v ~= "" if label.Text ~= v then label.Text = v end end
+	function h:Set(d)
+		if self._dead then return end
+		local color = tone(d.Tone)
+		put(tag, d.Tag and d.Tag:upper())
+		put(title, d.Title)
+		put(body, d.Text)
+		tag.TextColor3, line.Color = color or Theme.Dim, color and Theme.Line:Lerp(color, 0.45) or Theme.Line
+		bar.Visible = d.Bar ~= nil
+		if d.Bar then fill.BackgroundColor3 = color or Theme.Accent tween(fill, 0.4, { Size = scale(math.clamp(d.Bar, 0, 1), 1) }) end
+		local list = d.Chips or {}
+		local across = math.clamp(#list, 1, 4)
+		chips.Visible = #list > 0
+		chips.Size = UDim2.new(1, 0, 0, math.ceil(#list / across) * 60 - 8)
+		grid.CellSize = UDim2.new(1 / across, -math.ceil(8 * (across - 1) / across) - 1, 0, 52)
+		for i = 1, math.max(#list, #tiles) do
+			if not tiles[i] then
+				local t = round(frame(chips, { BackgroundColor3 = Theme.Well, LayoutOrder = i }), 10)
+				tiles[i] = {
+					box = t, name = text(t, "", { Position = offset(12, 8), Size = UDim2.new(1, -20, 0, 15), TextColor3 = Theme.Dim, TextSize = 13 }),
+					value = text(t, "", { Font = Enum.Font.BuilderSansBold, Position = offset(12, 24), Size = UDim2.new(1, -20, 0, 20), TextSize = 17 }),
+				}
+			end
+			local c = list[i]
+			tiles[i].box.Visible = c ~= nil
+			if c then tiles[i].name.Text, tiles[i].value.Text, tiles[i].value.TextColor3 = c[1], tostring(c[2]), tone(c[3]) or Theme.Text end
+		end
+		go.Visible = d.Action ~= nil
+		goText.Text = d.Action or ""
+	end
+	h:Set({ Title = opts.Title or "Loading", Text = opts.Text })
+	return h
+end
+-- Rows for things that change. h:Set{ { Title, Text, Value, Note, Tone, Tag, TagTone, Badge, Image, Bar = 0-1, Key, On } }
+-- opts: Empty = "text when there are none", OnClick = function(row). Rows are reused, so it's cheap to call every second.
+function Tab:List(opts)
+	opts = opts or {}
+	local group = self._card or self:_group()
+	local base = group.count
+	local rows, shown = {}, {}
+	local none = wrapped(group.card, opts.Empty or "Nothing here yet.", { LayoutOrder = base + 1, TextColor3 = Theme.Dim, TextSize = 15 })
+	pad(none, 16, 14, 16, 14)
+	local h = handle(group.card, none)
+	local function make(i)
+		local row = frame(group.card, { ClipsDescendants = true, LayoutOrder = base + 1 + i, Size = UDim2.new(1, 0, 0, 56) })
+		local u = { row = row }
+		u.split = frame(row, { BackgroundColor3 = Theme.Line, Position = offset(16, 0), Size = UDim2.new(1, -32, 0, 1), Visible = i > 1 })
+		u.glow = round(frame(row, { BackgroundColor3 = Theme.Hover, BackgroundTransparency = 1, Position = offset(4, 4), Size = UDim2.new(1, -8, 1, -8) }), 10)
+		u.badge = round(frame(row, { AnchorPoint = V2(0, 0.5), BackgroundColor3 = Theme.Well, Position = UDim2.new(0, 14, 0.5, 0), Size = offset(34, 34), Visible = false }), 10)
+		u.badgeText = text(u.badge, "", { Font = HEAD, Size = scale(1, 1), TextSize = 15, TextXAlignment = MID })
+		u.image = round(new("ImageLabel", { BackgroundTransparency = 1, Size = scale(1, 1) }, u.badge), 10)
+		u.title = text(row, "", { Font = Enum.Font.BuilderSansBold, TextSize = 17 })
+		u.text = text(row, "", { TextColor3 = Theme.Dim, TextSize = 14 })
+		u.value = text(row, "", { AnchorPoint = V2(1, 0), Font = Enum.Font.BuilderSansBold, TextSize = 17, TextXAlignment = RIGHT })
+		u.note = text(row, "", { AnchorPoint = V2(1, 0), TextColor3 = Theme.Dim, TextSize = 14, TextXAlignment = RIGHT })
+		u.tag = round(text(row, "", { AnchorPoint = V2(1, 0.5), BackgroundTransparency = 0.84, Font = Enum.Font.BuilderSansBold, Size = offset(0, 22), AutomaticSize = Enum.AutomaticSize.X, TextSize = 13, TextTruncate = Enum.TextTruncate.None, TextXAlignment = MID }), 7)
+		pad(u.tag, 8, 0, 8, 0)
+		u.bar = round(frame(row, { BackgroundColor3 = Theme.Line, Visible = false }), 3)
+		u.fill = round(frame(u.bar, { BackgroundColor3 = Theme.Accent, Size = scale(0, 1) }), 3)
+		if opts.OnClick then
+			local hit = button(row, { Size = scale(1, 1), ZIndex = 3 })
+			hit.MouseEnter:Connect(function() if not u.on then tween(u.glow, 0.15, { BackgroundTransparency = 0.3 }) end end)
+			hit.MouseLeave:Connect(function() if not u.on then tween(u.glow, 0.25, { BackgroundTransparency = 1 }) end end)
+			hit.Activated:Connect(function() if shown[i] then fire(opts.OnClick, shown[i]) end end)
+		end
+		rows[i] = u
+		return u
+	end
+	local function put(label, v) v = v ~= nil and tostring(v) or "" if label.Text ~= v then label.Text = v end end
+	function h:Set(list)
+		if self._dead then return end
+		shown = list
+		none.Visible = #list == 0
+		for i = 1, math.max(#list, #rows) do
+			local d, u = list[i], rows[i] or make(i)
+			u.row.Visible = d ~= nil
+			if d then
+				local color = tone(d.Tone)
+				local two, badge = d.Text ~= nil and d.Text ~= "", d.Badge ~= nil or d.Image ~= nil
+				local left, right = badge and 60 or 16, (d.Value ~= nil or d.Note ~= nil) and 130 or 0
+				local tall = (two and 56 or 44) + (d.Bar and 12 or 0)
+				local tagged = d.Tag ~= nil and d.Tag ~= ""
+				local room = right + (right > 0 and 24 or 16) + (tagged and 86 or 0)
+				u.row.Size = UDim2.new(1, 0, 0, tall)
+				u.badge.Visible, u.image.Visible = badge, d.Image ~= nil
+				put(u.badgeText, d.Image == nil and d.Badge or "")
+				if d.Image and u.image.Image ~= d.Image then u.image.Image = d.Image end
+				u.badge.Position = UDim2.new(0, 14, 0, (two and 28 or 22))
+				u.badgeText.TextColor3 = color or Theme.Text
+				put(u.title, d.Title) put(u.text, d.Text) put(u.value, d.Value) put(u.note, d.Note)
+				u.title.Position, u.title.Size = offset(left, two and 9 or 11), UDim2.new(1, -left - room, 0, 21)
+				u.text.Position, u.text.Size = offset(left, 30), UDim2.new(1, -left - room, 0, 18)
+				local pair = d.Note ~= nil and d.Note ~= ""
+				u.value.Position, u.value.Size = UDim2.new(1, -16, 0, two and (pair and 9 or 18) or 11), offset(130, 21)
+				u.note.Position, u.note.Size = UDim2.new(1, -16, 0, 30), offset(130, 18)
+				u.value.TextColor3 = color or Theme.Text
+				u.tag.Visible = tagged
+				put(u.tag, d.Tag)
+				u.tag.Position = UDim2.new(1, -(right + (right > 0 and 24 or 16)), 0, two and 28 or 22)
+				local mark = tone(d.TagTone) or color or Theme.Dim
+				u.tag.TextColor3, u.tag.BackgroundColor3 = mark, mark
+				u.bar.Visible = d.Bar ~= nil
+				if d.Bar then
+					u.bar.Position, u.bar.Size = offset(left, tall - 15), UDim2.new(1, -left - 16, 0, 5)
+					u.fill.BackgroundColor3 = color or Theme.Accent
+					tween(u.fill, 0.4, { Size = scale(math.clamp(d.Bar, 0, 1), 1) })
+				end
+				u.on = d.On == true
+				u.glow.BackgroundTransparency = u.on and 0 or u.glow.BackgroundTransparency == 0 and 1 or u.glow.BackgroundTransparency
+			end
+		end
+	end
+	h.SetText = function(self, v) none.Text = tostring(v) self:Set({}) end
+	h:Set({})
 	return h
 end
 function Tab:Button(opts)
@@ -815,13 +962,14 @@ function UI:Window(opts)
 	opts = opts or {}
 	local w, h = opts.Width or 720, opts.Height or 480
 	local p = panel(w, h, 16)
-	local win = setmetatable({ Title = opts.Title or "Port0", _p = p, _tabs = {}, _toggles = {}, _flags = {}, _rows = {}, _onClose = opts.OnClose, _open = false, _small = false }, Window)
+	local win = setmetatable({ Title = opts.Title or "Port0", _p = p, _tabs = {}, _toggles = {}, _flags = {}, _rows = {}, _onClose = opts.OnClose, _open = false }, Window)
 	p.root.Name = "Window"
 	frame(p.body, { BackgroundColor3 = Theme.Line, Position = offset(SIDE, 0), Size = UDim2.new(0, 1, 1, 0) })
-	local side = frame(p.body, { Size = UDim2.new(0, SIDE, 1, 0) })
+	local side = frame(p.body, { BackgroundColor3 = Theme.Side, Size = UDim2.new(0, SIDE, 1, 0) })
 	self:Wordmark(side, 21, { Position = offset(22, 26) })
 	win._list = new("ScrollingFrame", { BackgroundTransparency = 1, CanvasSize = NONE, Position = offset(12, TOP + 6), ScrollBarThickness = 0, Size = UDim2.new(1, -24, 1, -TOP - 82) }, side)
 	win._pill = round(frame(win._list, { BackgroundColor3 = Theme.Hover, Size = UDim2.new(1, 0, 0, 38), Visible = false }), 10)
+	round(frame(win._pill, { AnchorPoint = V2(0, 0.5), BackgroundColor3 = Theme.Accent, Position = UDim2.new(0, 0, 0.5, 0), Size = offset(3, 18) }), 2)
 	local me = frame(side, { AnchorPoint = V2(0, 1), Position = UDim2.new(0, 12, 1, -12), Size = UDim2.new(1, -24, 0, 52) })
 	avatar(me, 36, { Position = offset(8, 8) })
 	edge(round(frame(me, { BackgroundColor3 = Theme.Good, Position = offset(34, 34), Size = offset(10, 10) }), 1), Theme.Back).Thickness = 2
@@ -829,7 +977,7 @@ function UI:Window(opts)
 	text(me, "@" .. LocalPlayer.Name, { Position = offset(54, 26), Size = UDim2.new(1, -56, 0, 16), TextColor3 = Theme.Dim, TextSize = 14 })
 
 	local top = frame(p.body, { Active = true, Size = UDim2.new(1, 0, 0, TOP) })
-	win._heading = text(top, "", { Font = HEAD, Position = offset(SIDE + 22, 16), Size = UDim2.new(1, -SIDE - 300, 0, 24), TextSize = 20 })
+	win._heading = text(top, "", { Font = HEAD, Position = offset(SIDE + 22, 14), Size = UDim2.new(1, -SIDE - 300, 0, 26), TextSize = 22 })
 	win._info = text(top, opts.Subtitle or "", { Position = offset(SIDE + 22, 40), Size = UDim2.new(1, -SIDE - 300, 0, 18), TextColor3 = Theme.Dim, TextSize = 15 })
 	win._subtitle = opts.Subtitle or ""
 	local from, start
@@ -849,20 +997,30 @@ function UI:Window(opts)
 		b.Activated:Connect(fn)
 	end
 	topButton("x", -14, function() win:Close() end)
-	topButton("minus", -52, function() win._setSmall(not win._small) end)
-	function win._setSmall(small)
-		if win._small == small then return end
-		win._small = small
-		local pos = p.root.Position
-		local shift = (h - TOP) / 2 * (small and -1 or 1) -- keep the top edge still
-		tween(p.root, 0.35, { Size = offset(w, small and TOP or h), Position = UDim2.new(pos.X.Scale, pos.X.Offset, pos.Y.Scale, pos.Y.Offset + shift) })
-	end
+	topButton("minus", -52, function() win:Minimize() end)
 	win._content = new("CanvasGroup", { BackgroundTransparency = 1, Position = offset(SIDE + 20, TOP), Size = UDim2.new(1, -SIDE - 28, 1, -TOP - 8) }, p.body)
 
-	win._reopen = round(button(Screen, { AnchorPoint = V2(0, 0), BackgroundColor3 = Theme.Back, Name = "Reopen", Position = offset(12, 12), Size = offset(44, 44), Visible = false }), 12)
-	edge(win._reopen)
-	self:Mark(win._reopen, 24, { AnchorPoint = CENTER, Position = scale(0.5, 0.5) })
-	win._reopen.Activated:Connect(function() win:Show(true) end)
+	-- the round P you get when you minimize: drag it anywhere, click it to open the menu again
+	local spot = UI._iconSpot or V2(18, 150)
+	local bubble = round(button(Screen, { BackgroundColor3 = Theme.Back, Name = "Reopen", Position = offset(spot.X, spot.Y), Size = offset(56, 56), Visible = false, ZIndex = 5 }), 28)
+	win._reopen = bubble
+	soft(bubble)
+	local ring = edge(bubble)
+	ring.Thickness = 1.5
+	win._bubbleZoom = new("UIScale", { Scale = 0 }, bubble)
+	self:Mark(bubble, 28, { AnchorPoint = CENTER, Position = UDim2.new(0.5, 1, 0.5, 0), ZIndex = 6 })
+	bubble.MouseEnter:Connect(function() tween(ring, 0.2, { Color = Theme.Accent }) end)
+	bubble.MouseLeave:Connect(function() tween(ring, 0.3, { Color = Theme.Line }) end)
+	local grab, base, moved
+	draggable(bubble, function(pos) grab, base, moved = pos, spot, false end, function(pos)
+		local d = pos - grab
+		if not moved and V2(d.X, d.Y).Magnitude < 6 then return end -- a click with a shaky hand is still a click
+		moved = true
+		local view = Screen.AbsoluteSize
+		spot = V2(math.clamp(base.X + d.X, 6, math.max(6, view.X - 62)), math.clamp(base.Y + d.Y, 6, math.max(6, view.Y - 62)))
+		UI._iconSpot = spot
+		bubble.Position = offset(spot.X, spot.Y)
+	end, function() if not moved then win:Show(true) end end)
 	local key = opts.Key or Enum.KeyCode.RightShift
 	on(UIS.InputBegan, function(input, processed)
 		if not win._closed and not processed and not win._binding and input.KeyCode == key then win:Show() end
@@ -871,15 +1029,21 @@ function UI:Window(opts)
 	win:Show(true)
 	return win
 end
-function Window:IsOpen() return self._open and not self._small and not self._closed end
-function Window:Show(visible)
+function Window:IsOpen() return self._open and not self._closed end
+function Window:Minimize() self:Show(false, true) end
+function Window:Show(visible, icon) -- icon: leave the round P behind. Phones always get it, they have no RightShift
 	if self._closed then return end
 	if visible == nil then visible = not self:IsOpen() end
-	if visible then self._setSmall(false) end
+	local bubble = not visible and (icon or UIS.TouchEnabled)
+	if bubble then
+		self._reopen.Visible = true
+		tween(self._bubbleZoom, 0.4, { Scale = 1 }, "Back")
+	else
+		self._reopen.Visible, self._bubbleZoom.Scale = false, 0
+	end
 	if self._open == visible then return end
 	self._open = visible
 	self._p.show(visible)
-	self._reopen.Visible = not visible and UIS.TouchEnabled
 end
 function Window:Tab(name, iconName, info)
 	local page = new("ScrollingFrame", {
@@ -950,6 +1114,294 @@ function Window:Close(instant)
 		UI:Destroy()
 	end
 	if instant then finish() else self._p.show(false) task.delay(0.28, finish) end
+end
+
+---------------------------------------------------------------- Extras: a tab with things that help in any game
+-- It only changes what you see on your own screen, plus staying connected and rejoining.
+function UI:Extras(win, opts) -- opts: NoBar, Resume = code that starts the script again after a rejoin
+	opts = opts or {}
+	local Lighting, CAS = game:GetService("Lighting"), game:GetService("ContextActionService")
+	local tab = win:Tab("Extras", "gamepad", "Handy in every game. Only you see these")
+	local info = tab:Stats({ "FPS", "Ping", "Players", "Time here" })
+	local began, frames, since = os.clock(), 0, os.clock()
+	on(RunService.Heartbeat, function()
+		frames = frames + 1
+		local now = os.clock()
+		if win._closed or now - since < 1 then return end
+		local ok, ping = pcall(function() return game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue() end)
+		local mins = math.floor((now - began) / 60)
+		info:Set("FPS", math.floor(frames / (now - since) + 0.5))
+		info:Set("Ping", ok and math.floor(ping + 0.5) .. " ms" or "?")
+		info:Set("Players", #game:GetService("Players"):GetPlayers() .. " of " .. game:GetService("Players").MaxPlayers)
+		info:Set("Time here", mins >= 60 and math.floor(mins / 60) .. "h " .. mins % 60 .. "m" or mins .. " min")
+		frames, since = 0, now
+	end)
+
+	-- remembers what something was, changes it, and puts it back later
+	local function changer()
+		local old = {}
+		return function(obj, prop, value)
+			local ok, was = pcall(function() return obj[prop] end)
+			if not ok or was == value then return end
+			old[obj] = old[obj] or {}
+			if old[obj][prop] == nil then old[obj][prop] = { was } end
+			pcall(function() obj[prop] = value end)
+		end, function()
+			for obj, props in pairs(old) do for prop, was in pairs(props) do pcall(function() obj[prop] = was[1] end) end end
+			old = {}
+		end
+	end
+	tab:Section("See better")
+	local bright, dark = changer()
+	tab:Toggle({ Name = "Full bright", Info = "No more dark places", Flag = "XBright", Callback = function(v, active)
+		if not v then return dark() end
+		task.spawn(function()
+			while active() do -- games with day and night keep changing it back
+				bright(Lighting, "Ambient", rgb(178, 178, 178)) bright(Lighting, "OutdoorAmbient", rgb(178, 178, 178))
+				bright(Lighting, "Brightness", 2) bright(Lighting, "GlobalShadows", false) bright(Lighting, "ExposureCompensation", 0.2)
+				task.wait(0.5)
+			end
+		end)
+	end })
+	local clear, foggy = changer()
+	tab:Toggle({ Name = "No fog", Flag = "XFog", Callback = function(v, active)
+		if not v then return foggy() end
+		task.spawn(function()
+			while active() do
+				clear(Lighting, "FogEnd", 1e6) clear(Lighting, "FogStart", 1e6)
+				for _, a in ipairs(Lighting:GetChildren()) do if a:IsA("Atmosphere") then clear(a, "Density", 0) clear(a, "Haze", 0) end end
+				task.wait(0.5)
+			end
+		end)
+	end })
+	local dot
+	tab:Toggle({ Name = "Crosshair", Info = "A small dot in the middle", Flag = "XCross", Callback = function(v)
+		if dot then dot:Destroy() dot = nil end
+		if v then
+			dot = round(frame(Screen, { AnchorPoint = CENTER, BackgroundColor3 = WHITE, Position = scale(0.5, 0.5), Size = offset(6, 6) }), 3)
+			new("UIStroke", { Color = Color3.new(), Thickness = 1.5 }, dot)
+		end
+	end })
+	if not opts.NoBar then
+		local bar
+		tab:Toggle({ Name = "FPS and ping bar", Flag = "XBar", Callback = function(v)
+			if v and not bar then bar = UI:Status() end
+			if bar then bar:SetVisible(v) end
+		end })
+	end
+	local lite, full = changer()
+	tab:Toggle({ Name = "FPS boost", Info = "Switches off shadows, smoke, sparks and blur", Flag = "XBoost", Callback = function(v, active)
+		if not v then return full() end
+		task.spawn(function()
+			lite(Lighting, "GlobalShadows", false)
+			for _, list in ipairs({ Lighting:GetDescendants(), workspace:GetDescendants() }) do
+				for i, d in ipairs(list) do
+					if not active() then return end
+					if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Smoke") or d:IsA("Fire") or d:IsA("Sparkles") or d:IsA("PostEffect") then lite(d, "Enabled", false) end
+					if i % 1500 == 0 then task.wait() end
+				end
+			end
+		end)
+	end })
+
+	tab:Section("Free camera", "Look around without moving. WASD to fly, E and Q for up and down, Shift is faster, hold right mouse to look.")
+	local speed = 60
+	local KEYS = { W = Vector3.new(0, 0, -1), S = Vector3.new(0, 0, 1), A = Vector3.new(-1, 0, 0), D = Vector3.new(1, 0, 0), E = Vector3.new(0, 1, 0), Q = Vector3.new(0, -1, 0) }
+	local before
+	local function camOff()
+		pcall(function() RunService:UnbindFromRenderStep("Port0Cam") end)
+		CAS:UnbindAction("Port0Cam")
+		local cam = workspace.CurrentCamera
+		if before and cam then cam.CameraType, cam.CFrame = before[1], before[2] end
+		if before then UIS.MouseBehavior = Enum.MouseBehavior.Default end
+		before = nil
+	end
+	tab:Toggle({ Name = "Free camera", Callback = function(v)
+		camOff()
+		if not v then return end
+		local cam = workspace.CurrentCamera
+		before = { cam.CameraType, cam.CFrame }
+		local spot, pitch, yaw = cam.CFrame.Position, cam.CFrame:ToOrientation()
+		local codes = { Enum.KeyCode.Space, Enum.KeyCode.LeftShift }
+		for name in pairs(KEYS) do codes[#codes + 1] = Enum.KeyCode[name] end
+		CAS:BindActionAtPriority("Port0Cam", function() return Enum.ContextActionResult.Sink end, false, 10000, unpack(codes)) -- so your character stays put
+		RunService:BindToRenderStep("Port0Cam", Enum.RenderPriority.Last.Value, function(dt)
+			local c = workspace.CurrentCamera
+			local looking = UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+			UIS.MouseBehavior = looking and Enum.MouseBehavior.LockCurrentPosition or Enum.MouseBehavior.Default
+			if looking then
+				local d = UIS:GetMouseDelta()
+				pitch, yaw = math.clamp(pitch - d.Y * 0.005, -1.5, 1.5), yaw - d.X * 0.005
+			end
+			local go = Vector3.zero
+			if not UIS:GetFocusedTextBox() then for name, dir in pairs(KEYS) do if UIS:IsKeyDown(Enum.KeyCode[name]) then go = go + dir end end end
+			local turn = CFrame.fromOrientation(pitch, yaw, 0)
+			if go.Magnitude > 0 then spot = spot + turn:VectorToWorldSpace(go.Unit) * dt * speed * (UIS:IsKeyDown(Enum.KeyCode.LeftShift) and 4 or 1) end
+			c.CameraType = Enum.CameraType.Scriptable
+			c.CFrame = CFrame.new(spot) * turn
+		end)
+	end })
+	tab:Slider({ Name = "Camera speed", Min = 10, Max = 300, Step = 10, Default = 60, Flag = "XCamSpeed", Callback = function(n) speed = n end })
+
+	tab:Section("Connection")
+	local afk
+	tab:Toggle({ Name = "Stay connected", Info = "Roblox won't kick you for being idle", Flag = "XAfk", Callback = function(v)
+		if afk then afk:Disconnect() afk = nil end
+		if v then
+			afk = LocalPlayer.Idled:Connect(function()
+				local user = game:GetService("VirtualUser")
+				pcall(function() user:CaptureController() user:ClickButton2(V2()) end)
+			end)
+		end
+	end })
+	local Teleport = game:GetService("TeleportService")
+	local function leave(fn)
+		local queue = queue_on_teleport or queueonteleport
+		if queue and opts.Resume then pcall(queue, "repeat task.wait(1) until game:IsLoaded() and game:GetService('Players').LocalPlayer\ntask.wait(8)\n" .. opts.Resume) end
+		return pcall(fn)
+	end
+	local back
+	tab:Toggle({ Name = "Come back after a disconnect", Info = "Joins again by itself when you get kicked out", Flag = "XBack", Callback = function(v)
+		if back then back:Disconnect() back = nil end
+		if v then
+			local going = false
+			back = game:GetService("GuiService").ErrorMessageChanged:Connect(function(message)
+				if going or message == "" then return end
+				going = true
+				for _ = 1, 20 do -- your internet may need a while too
+					task.wait(8)
+					leave(function() Teleport:Teleport(game.PlaceId, LocalPlayer) end)
+					task.wait(22)
+				end
+				going = false
+			end)
+		end
+	end })
+	local hop = 0
+	tab:Button({ Name = "Go to another server", Info = "Press twice", Callback = function()
+		if os.clock() - hop > 5 then hop = os.clock() UI:Notify({ Title = "Press it again to switch server" }) return end
+		local ok = leave(function() Teleport:Teleport(game.PlaceId, LocalPlayer) end)
+		UI:Notify({ Title = ok and "Finding another server" or "Couldn't switch server" })
+	end })
+	local asked = 0
+	tab:Button({ Name = "Rejoin this server", Info = "Press twice. Handy when the game bugs out", Callback = function()
+		if os.clock() - asked > 5 then asked = os.clock() UI:Notify({ Title = "Press it again to rejoin" }) return end
+		local ok = leave(function() Teleport:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer) end)
+		UI:Notify({ Title = ok and "Rejoining" or "Couldn't rejoin" })
+	end })
+	return tab
+end
+
+---------------------------------------------------------------- the owner's AI
+-- Keys are never in this code. They're read from Port0/ai-keys.txt in the executor's own folder (one key a line), so only
+-- a PC with that file has the AI tab. If the first AI fails, the next one answers.
+local function openAI(name, start, model, base, pick, extra) -- most of them speak the same language
+	return { Name = name, Fits = function(key) return key:sub(1, #start) == start end, Model = model, List = base .. "/models",
+		Head = function(key) return { ["Authorization"] = "Bearer " .. key } end,
+		Ask = function(use, rules, talk)
+			local all = { { role = "system", content = rules } }
+			for _, m in ipairs(talk) do all[#all + 1] = m end
+			local body = { model = use, messages = all }
+			for k, v in pairs(extra or {}) do body[k] = v end
+			return base .. "/chat/completions", body
+		end,
+		Read = function(d) return d.choices[1].message.content end,
+		Pick = function(d) for _, m in ipairs(d.data) do if pick(m.id) then return m.id end end end }
+end
+local AIS = {
+	openAI("Groq", "gsk_", "openai/gpt-oss-120b", "https://api.groq.com/openai/v1", function(id) return id:find("gpt%-oss") or id:find("qwen") or id:find("llama") end, { max_completion_tokens = 2000, response_format = { type = "json_object" } }),
+	{ Name = "Gemini", Fits = function(key) return key:sub(1, 3) == "AQ." or key:sub(1, 4) == "AIza" end, Model = "gemini-3.6-flash", List = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
+		Head = function(key) return { ["x-goog-api-key"] = key } end,
+		Ask = function(model, rules, talk)
+			local all = {}
+			for _, m in ipairs(talk) do all[#all + 1] = { role = m.role == "assistant" and "model" or "user", parts = { { text = m.content } } } end
+			return "https://generativelanguage.googleapis.com/v1beta/models/" .. model .. ":generateContent", { systemInstruction = { parts = { { text = rules } } }, contents = all, generationConfig = { maxOutputTokens = 4000, responseMimeType = "application/json" } }
+		end,
+		Read = function(d) local t = "" for _, part in ipairs(d.candidates[1].content.parts) do if part.text and not part.thought then t = t .. part.text end end return t end,
+		Pick = function(d) for _, m in ipairs(d.models) do if m.name:find("flash") and not m.name:find("image") and not m.name:find("live") and not m.name:find("tts") and table.find(m.supportedGenerationMethods or {}, "generateContent") then return (m.name:gsub("^models/", "")) end end end },
+	openAI("Cerebras", "csk-", "gpt-oss-120b", "https://api.cerebras.ai/v1", function(id) return id:find("gpt%-oss") or id:find("qwen") or id:find("llama") end, { max_completion_tokens = 2000 }),
+	openAI("OpenRouter", "sk-or-", "openai/gpt-oss-120b:free", "https://openrouter.ai/api/v1", function(id) return id:sub(-5) == ":free" end, { max_tokens = 2000 }),
+}
+local function aiKeys()
+	local list = {}
+	local ok, file = pcall(function() return isfile("Port0/ai-keys.txt") and readfile("Port0/ai-keys.txt") or "" end)
+	for _, ai in ipairs(ok and AIS or {}) do -- always Groq first, whatever order the lines are in
+		for line in file:gmatch("[^\r\n]+") do
+			local key = line:gsub("%s+", "")
+			if ai.Fits(key) then list[#list + 1] = { ai = ai, key = key } end
+		end
+	end
+	return list
+end
+function UI:HasAI() return #aiKeys() > 0 end
+function UI:AskAI(rules, talk) -- returns the answer and which AI gave it, or nil and why not
+	local ask, why = request or http_request, "There's no key in Port0/ai-keys.txt."
+	local function web(ai, key, url, body)
+		local head = ai.Head(key)
+		head["Content-Type"] = "application/json"
+		local ok, r = pcall(ask, { Url = url, Method = body and "POST" or "GET", Headers = head, Body = body and Http:JSONEncode(body) or nil })
+		if not ok or type(r) ~= "table" then return nil, 0 end
+		local good, data = pcall(Http.JSONDecode, Http, r.Body)
+		return good and data or nil, r.StatusCode
+	end
+	for _, k in ipairs(aiKeys()) do
+		local ai = k.ai
+		for _ = 1, 2 do
+			local url, body = ai.Ask(ai.Model, rules, talk)
+			local data, code = web(ai, k.key, url, body)
+			local ok, answer = pcall(ai.Read, data)
+			if code == 200 and ok and type(answer) == "string" and answer ~= "" then return answer, ai.Name end
+			why = ai.Name .. ((code == 401 or code == 403) and " refused the key" or code == 429 and " is out of free messages for now" or code == 0 and " can't be reached" or " gave error " .. tostring(code))
+			if code ~= 404 and code ~= 400 then break end -- a refused key or a full one: on to the next AI
+			local list = web(ai, k.key, ai.List) -- that model is gone: take one it does have
+			local found, model = pcall(ai.Pick, list)
+			if not found or not model or model == ai.Model then break end
+			ai.Model = model
+		end
+	end
+	return nil, why
+end
+UI._AIS = AIS -- for tests
+-- a chat tab that knows the game and can change this menu's settings. Does nothing without the key file.
+function UI:AI(win, opts)
+	if not self:HasAI() then return end
+	local tab = win:Tab("AI", "bot", "Only you have this. If one AI is down, the other answers")
+	local talk = {}
+	local function settings()
+		local list = {}
+		for flag, h in pairs(win._flags) do
+			local v = h:Get()
+			if type(v) == "boolean" or type(v) == "number" or type(v) == "string" then list[flag] = v elseif typeof(v) == "Color3" then list[flag] = "#" .. v:ToHex() end
+		end
+		return list
+	end
+	return tab:Chat({
+		Hello = "Hi " .. LocalPlayer.DisplayName .. ". Ask me about the game, or tell me what to change.", Placeholder = "Ask Port0", Ideas = opts.Ideas,
+		Send = function(question)
+			local good, facts = pcall(opts.Facts or function() return "" end)
+			local rules = "You are the assistant inside Port0, a menu for a Roblox game. " .. (opts.Rules or "") .. [[
+ Answer in one to four short, plain sentences without markdown. Use the facts you're given and say so if you don't know something.
+Reply with only a JSON object: {"reply": "your answer", "changes": [{"setting": "Name", "value": "true"}]}. Only add changes when the player asks for one, and only use setting names from the list.]]
+			table.insert(talk, { role = "user", content = question .. "\n\n[Facts right now: " .. (good and tostring(facts) or "") .. "]\n[Settings: " .. Http:JSONEncode(settings()) .. "]" })
+			local raw, who = self:AskAI(rules, talk)
+			if not raw then table.remove(talk) return "No answer: " .. who, true end
+			table.insert(talk, { role = "assistant", content = raw })
+			while #talk > 10 do table.remove(talk, 1) table.remove(talk, 1) end
+			local ok, data = pcall(Http.JSONDecode, Http, raw:match("{.*}") or "")
+			if not ok or type(data) ~= "table" or type(data.reply) ~= "string" then return raw end
+			for _, c in ipairs(type(data.changes) == "table" and data.changes or {}) do
+				local h, v = type(c) == "table" and win._flags[tostring(c.setting)], type(c) == "table" and tostring(c.value)
+				if h then
+					local was = h:Get()
+					if type(was) == "boolean" then if v == "true" or v == "false" then h:Set(v == "true") end
+					elseif type(was) == "number" then if tonumber(v) then h:Set(tonumber(v)) end
+					elseif typeof(was) == "Color3" then if v:match("^#?%x%x%x%x%x%x$") then h:Set((v:gsub("#", ""))) end
+					else h:Set(v) end
+				end
+			end
+			return data.reply
+		end,
+	})
 end
 
 local function safe(s) return (tostring(s):gsub("[^%w _%-]", "_")) end

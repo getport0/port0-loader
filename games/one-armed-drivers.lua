@@ -26,7 +26,7 @@ else
 	return
 end
 
-local cfg = { hud = true, guide = true, labels = true, warn = true, sound = true, reach = 260 }
+local cfg = { hud = true, guide = true, labels = true, warn = true, sound = true, turns = true, reach = 260 }
 local conns, open = {}, true
 local WHITE, GOOD, BAD, WARN, DIM = Color3.fromRGB(244, 244, 245), Color3.fromRGB(74, 222, 128), Color3.fromRGB(248, 113, 113), Color3.fromRGB(250, 204, 21), Color3.fromRGB(148, 148, 157)
 local DANGERS = {
@@ -261,6 +261,8 @@ local function say()
 		if nextUp.fork then line(("Side road%s in %d m"):format(nextUp.forkSide and " " .. nextUp.forkSide or "", meters(nextUp.fork))) end
 		if nextUp.land then line(("%s in %d m"):format(nextUp.landName, meters(nextUp.land)), DIM) end
 		for i, r in ipairs(rows) do r.Text = list[i] and list[i][1] or "" if list[i] then r.TextColor3 = list[i][2] end end
+		local kmh = at.vel.Magnitude * meter * 3.6
+		if cfg.turns and nextUp.sharp and nextUp.bend and not at.dead and kmh > 60 and nextUp.bend / math.max(at.vel.Magnitude, 1) < 3 then warning = "SLOW DOWN: SHARP TURN " .. nextUp.bendSide:upper() end
 		if crash and not at.dead then warning = "WATCH OUT: " .. crash.name:upper() end
 	end
 	big.Visible = cfg.warn and warning ~= nil
@@ -287,7 +289,60 @@ Main:Toggle({ Name = "Labels on cars and dangers", Info = "Red is danger, yellow
 Main:Slider({ Name = "Label distance", Info = "In meters", Min = 20, Max = 200, Step = 10, Default = 70, Flag = "Reach", Callback = function(n) cfg.reach = n / meter end })
 Main:Section("Warnings")
 Main:Toggle({ Name = "Crash warning", Info = "Big red text when you're about to hit something", Default = true, Flag = "Warn", Callback = function(v) cfg.warn = v end })
+Main:Toggle({ Name = "Too fast for a turn", Info = "Tells you to brake before a sharp one", Default = true, Flag = "Turns", Callback = function(v) cfg.turns = v end })
 Main:Toggle({ Name = "Warning sound", Default = true, Flag = "Sound", Callback = function(v) cfg.sound = v end })
+
+local Trip = Window:Tab("Trip", "home", "How this drive is going")
+local stats = Trip:Stats({ "Distance", "Top speed", "Average speed", "Fuel left" })
+local tank = Trip:Card({ Title = "Waiting for the car" })
+Trip:Section("Coming up")
+local coming = Trip:List({ Empty = "Nothing special ahead." })
+Trip:Section("This session")
+local log = Trip:List()
+UI:Extras(Window)
+UI:AI(Window, { Rules = "The game is One Armed Drivers: you share one car on an endless road and must refuel. Port0 only shows things here, it never steers.", Ideas = { "Will I make it to the next gas?", "Labels from further away" }, Facts = function()
+	if not at.car then return "not in a car" end
+	return ("%d km/h, %d m driven, fuel %d of %d, about %d m of range, next gas %s m, sharp turn ahead: %s"):format(at.vel.Magnitude * meter * 3.6, at.trip, at.fuel or 0, at.full or 0, (at.fuel or 0) / burn, nextUp.gas and meters(nextUp.gas) or "unknown", tostring(nextUp.sharp == true))
+end })
+local trip = { top = 0, moved = 0, time = 0, best = 0, close = 0, crashes = 0, last = os.clock() }
+local function report()
+	local now = os.clock()
+	local dt = math.min(now - trip.last, 1)
+	trip.last = now
+	if not at.car then tank:Set({ Title = "No car yet", Text = "Get in and start driving." }) coming:Set({}) return end
+	local kmh = at.vel.Magnitude * meter * 3.6
+	if kmh > 5 and kmh < 500 then trip.top, trip.moved, trip.time = math.max(trip.top, kmh), trip.moved + kmh / 3.6 * dt, trip.time + dt end
+	trip.best = math.max(trip.best, at.trip)
+	if at.dead and not trip.dead then trip.crashes = trip.crashes + 1 end
+	trip.dead = at.dead
+	if crash and not trip.warned then trip.close = trip.close + 1 end
+	trip.warned = crash ~= nil
+	stats:Set("Distance", at.trip >= 1000 and ("%.1f km"):format(at.trip / 1000) or math.floor(at.trip) .. " m")
+	stats:Set("Top speed", math.floor(trip.top + 0.5) .. " km/h")
+	stats:Set("Average speed", trip.time > 3 and math.floor(trip.moved / trip.time * 3.6 + 0.5) .. " km/h" or "-")
+	if at.fuel then
+		local part, range = math.clamp(at.fuel / at.full, 0, 1), at.fuel / burn
+		local tone = part > 0.4 and "good" or part > 0.2 and "warn" or "bad"
+		local far = nextUp.gas and nextUp.gas * meter
+		stats:Set("Fuel left", math.floor(part * 100 + 0.5) .. "%", tone)
+		tank:Set({ Tag = "Fuel", Tone = far and range < far and "bad" or tone, Bar = part, Title = far and (range > far * 1.1 and "You'll make it to the next gas" or "It's going to be close") or "No gas station in sight",
+			Chips = { { "You can drive", math.floor(range / 50) * 50 .. " m" }, { "Next gas", far and meters(nextUp.gas) .. " m" or "?" }, { "Uses per km", ("%.0f"):format(burn * 1000) } } })
+	end
+	local list = {}
+	local function add(d, title, note, tone) if d then list[#list + 1] = { d = d, Title = title, Text = note, Value = meters(d) .. " m", Tone = tone } end end
+	add(nextUp.gas, "Gas station", nextUp.turnoff and "On the side road" or nextUp.gasSide == 1 and "On the right" or nextUp.gasSide == -1 and "On the left" or nil, "good")
+	add(nextUp.bend, (nextUp.sharp and "Sharp turn " or "Turn ") .. (nextUp.bendSide or ""), nil, nextUp.sharp and "warn" or nil)
+	add(nextUp.fork, "Side road" .. (nextUp.forkSide and " on the " .. nextUp.forkSide or ""))
+	add(nextUp.land, nextUp.landName or "New area")
+	for _, t in ipairs(things) do if t.d > 0 and (t.wrong or not t.moving and math.abs(t.side) < 32) then add(t.d, t.wrong and "Car in your lane" or t.name, nil, "bad") if #list >= 8 then break end end end
+	table.sort(list, function(a, b) return a.d < b.d end)
+	coming:Set(list)
+	log:Set({
+		{ Title = "Furthest", Value = trip.best >= 1000 and ("%.1f km"):format(trip.best / 1000) or math.floor(trip.best) .. " m" },
+		{ Title = "Close calls", Text = "Times the crash warning came up", Value = trip.close },
+		{ Title = "Crashes", Value = trip.crashes, Tone = trip.crashes > 0 and "bad" or "good" },
+	})
+end
 
 local told
 local function try(name, fn)
@@ -295,17 +350,18 @@ local function try(name, fn)
 	if not good and told ~= name then told = name warn("[Port0] co-driver, " .. name .. ": " .. tostring(why)) end
 	return good
 end
-local nextLook, nextRoad = 0, 0
+local nextLook, nextRoad, nextReport = 0, 0, 0
 conns[#conns + 1] = RunService.RenderStepped:Connect(function()
 	try("locate", locate)
 	if os.clock() > nextRoad then nextRoad = os.clock() + 0.5 try("fuel", watchFuel) try("road", lookAhead) end
 	if os.clock() > nextLook then nextLook = os.clock() + 0.1 try("look", look) try("say", say) end
+	if os.clock() > nextReport then nextReport = os.clock() + 0.5 try("trip", report) end
 	try("draw", draw)
 end)
 Window:Load()
 UI:Notify({ Title = "Your co-driver is ready", Text = "RightShift hides the menu." })
 local env = getgenv and getgenv() or _G
-env.Port0Drive = { at = function() return at end, next = function() return nextUp end, things = function() return things end, crash = function() return crash end, burn = function() return burn end, cfg = cfg,
+env.Port0Drive = { at = function() return at end, next = function() return nextUp end, things = function() return things end, crash = function() return crash end, burn = function() return burn end, cfg = cfg, trip = trip,
 	peek = function(u) -- for tests: what the card would know from another spot on this road
 		local real = at
 		at = setmetatable({ u = u, dir = 1 }, { __index = real })

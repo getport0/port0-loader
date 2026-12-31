@@ -195,6 +195,7 @@ local foot = text(card, "", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.
 local matches, mine = {}, nil -- matches[table] = { letters, active, deadline }; mine = the table I sit at
 local pick, typed = nil, ""
 local auto, sent = false, nil -- sent = the last word the typer sent
+local score = { words = 0, longest = "", missed = 0, games = 0 } -- since you opened it
 local io = {} -- io.box = the game's text box, io.send() presses the game's Send button
 local play
 local function match(t)
@@ -211,7 +212,7 @@ local function draw()
 	autoButton.Text = auto and "Auto type: on" or "Auto type: off"
 	autoButton.BackgroundColor3, autoButton.TextColor3 = auto and Theme.Good or Theme.Row, auto and Theme.Back or Theme.Text
 	speedButton.Text = memory.speed
-	foot.Text = "RightShift hides this"
+	foot.Text = score.words + score.games == 0 and "RightShift hides this" or ("%d words   %d missed   longest %d"):format(score.words, score.missed, #score.longest)
 	big.Text = myTurn and table.concat(m.letters, " / "):upper() or pick and pick.letter:upper() or "-"
 	local words, start = {}, ""
 	if myTurn then
@@ -296,7 +297,12 @@ end
 function on.WordOk(d)
 	local m = match(d.t)
 	local word = tostring(d.word):lower()
-	if d.u == me.UserId then memo.keep(d.t, sent or typed) end -- the game can censor my own word too
+	if d.u == me.UserId then
+		memo.keep(d.t, sent or typed) -- the game can censor my own word too
+		local mineWord = sent or (not d.tagged and word) or typed
+		score.words = score.words + 1
+		if #mineWord > #score.longest then score.longest = mineWord end
+	end
 	if not d.tagged then learn("ok", word) end
 	m.active, m.letters = nil, nil
 end
@@ -304,6 +310,7 @@ function on.Strike(d)
 	local word = tostring(d.word):lower()
 	if d.reason == "notword" then learn("bad", word) end
 	if d.u == me.UserId then
+		score.missed = score.missed + 1
 		if sent then memo.keep(d.t, sent) sent = nil end
 		if (d.tries or 1) > 0 then play(0.8) end
 	end
@@ -327,6 +334,7 @@ function on.LetterChosen(d) if d.t == mine then pick = nil end end
 function on.TimeUp(d) local m = d and d.t and matches[d.t] if m then m.active, m.letters = nil, nil end end
 on.LifeLost = on.TimeUp
 function on.MatchEnd(d)
+	if mine == d.t then score.games = score.games + 1 end
 	matches[d.t] = nil
 	if mine == d.t then mine, pick = nil, nil end
 end
@@ -389,6 +397,6 @@ local function stop()
 	env.Port0Words = nil
 end
 listen(close.Activated, stop)
-env.Port0Words = { stop = stop, feed = feed, suggest = suggest, matches = matches, memory = memory, io = io, auto = function(v) auto = v run = run + 1 if v then play(0) end draw() end, type = typeWord }
+env.Port0Words = { stop = stop, feed = feed, suggest = suggest, matches = matches, memory = memory, score = score, io = io, auto = function(v) auto = v run = run + 1 if v then play(0) end draw() end, type = typeWord }
 draw()
 UI:Notify({ Title = "Word helper is ready", Text = "Click a word to type it, or switch on Auto type." })

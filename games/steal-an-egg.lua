@@ -28,7 +28,7 @@ if not ok then
 end
 
 local TIERS = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Cosmic", "Secret", "Eternal", "Divine", "Titan" } -- in the order of the game's own ranks 1-11
-local cfg = { eggs = true, guards = true, players = false, safe = true, rank = 1, most = 15, alert = true, alertRank = 8, chase = true, ready = true }
+local cfg = { eggs = true, guards = true, players = false, safe = true, rank = 1, most = 15, alert = true, alertRank = 8, chase = true, ready = true, area = nil }
 local conns, open = {}, true
 
 ---------------------------------------------------------------- numbers
@@ -142,7 +142,7 @@ local function label(i)
 	return pool[i]
 end
 local tracked -- uid of the egg the line points to
-local function shown(e) return e.rank >= cfg.rank and (e.safe or not cfg.safe) and e.state ~= "Claimed" end
+local function shown(e) return (not cfg.area or e.areaName == cfg.area) and e.rank >= cfg.rank and (e.safe or not cfg.safe) and e.state ~= "Claimed" end
 local function retag()
 	local list, left = {}, cfg.most
 	for _, e in ipairs(field) do
@@ -207,13 +207,20 @@ local Window = UI:Window({
 	end,
 })
 local Eggs = Window:Tab("Eggs", "search", "The best eggs in the field right now")
-local stats = Eggs:Stats({ "Best you can steal", "Your speed" })
+local stats = Eggs:Stats({ "Your money a second", "Your speed" })
+local pointBest = function() end
+local star = Eggs:Card({ Title = "Looking at the field", OnAction = function() pointBest() end })
 local pick = Eggs:Dropdown({ Name = "Point me to", Info = "Draws a line to that egg", Options = { "Nothing" }, Default = "Nothing", Callback = function() end })
-Eggs:Section("Top eggs", "Money per second, before boosts")
-local top = Eggs:Label("Loading")
+Eggs:Section("Top eggs", "Money per second, before boosts. Click one to get a line to it")
+local pointAt = function() end
+local top = Eggs:List({ Empty = "No eggs fit. Switch off \"Only guards I can outrun\" to see the rest.", OnClick = function(row) pointAt(row.Key) end })
 Eggs:Section("Show")
 Eggs:Toggle({ Name = "Egg labels", Info = "Name and money through walls", Default = true, Flag = "Eggs", Callback = function(v) cfg.eggs = v retag() end })
 Eggs:Toggle({ Name = "Only guards I can outrun", Info = "Hides eggs in areas you're too slow for", Default = true, Flag = "Safe", Callback = function(v) cfg.safe = v retag() end })
+local places = { "Every area" }
+for id in pairs(game_.areas) do local n = areaName(id) if not table.find(places, n) and type(game_.areas[id]) == "table" then places[#places + 1] = n end end
+table.sort(places, function(a, b) if (a == "Every area") ~= (b == "Every area") then return a == "Every area" end return a < b end)
+Eggs:Dropdown({ Name = "Only this area", Options = places, Default = "Every area", Callback = function(v) cfg.area = v ~= "Every area" and v or nil retag() end })
 Eggs:Dropdown({ Name = "Lowest rarity", Options = TIERS, Default = TIERS[1], Flag = "Rank", Callback = function(v) cfg.rank = table.find(TIERS, v) or 1 retag() end })
 Eggs:Slider({ Name = "Most labels at once", Min = 5, Max = 50, Step = 5, Default = cfg.most, Flag = "Most", Callback = function(n) cfg.most = n retag() end })
 Eggs:Section("Alerts")
@@ -223,37 +230,61 @@ Eggs:Dropdown({ Name = "Rare means", Info = "This rarity or better", Options = T
 local Guards = Window:Tab("Guards", "eye", "Who's awake, and who you can outrun")
 Guards:Toggle({ Name = "Guard labels", Default = true, Flag = "Guards", Callback = function(v) cfg.guards = v retag() end })
 Guards:Toggle({ Name = "Warn me when a guard chases me", Default = true, Flag = "Chase", Callback = function(v) cfg.chase = v end })
+local goal = Guards:Card({ Title = "Looking at the guards" })
 Guards:Section("Areas", "The speed you need to get away with an egg")
-local areas = Guards:Label("Loading")
+local areas = Guards:List({ Empty = "No guards found." })
 
 local Base = Window:Tab("My eggs", "home", "Eggs growing in your base")
 Base:Toggle({ Name = "Tell me when an egg is ready", Default = true, Flag = "Ready", Callback = function(v) cfg.ready = v end })
 Base:Section("Growing")
-local growing = Base:Label("Loading")
+local growing = Base:List({ Empty = "You have no eggs growing." })
+Base:Section("Since you opened this")
+local session = Base:List()
 
+UI:Extras(Window)
+local mySpot = function() return "" end
+UI:AI(Window, { Rules = "The game is Steal An Egg: players carry eggs home from areas with guards. You can only get away if you're faster than the guard. Port0 only shows things here, it can't steal or move.", Ideas = { "Which egg should I go for?", "Only show Secret eggs", "What speed do I need next?" }, Facts = function() return mySpot() end })
 local People = Window:Tab("Players", "users", "Everyone in this server")
 People:Toggle({ Name = "Player labels", Info = "Also shows which egg they're carrying", Default = false, Flag = "Players", Callback = function(v) cfg.players = v retag() end })
 People:Section("Richest", "Money per second and speed")
-local rich = People:Label("Loading")
+local rich = People:List({ Empty = "Nobody here." })
 
 ---------------------------------------------------------------- keeping it up to date
 local names, known, told, chasing = {}, nil, nil, {} -- names: dropdown text -> uid
+pointAt = function(uid) -- clicking the same egg again switches the line off
+	for text, id in pairs(names) do if id == uid then pick:Set(tracked == uid and "Nothing" or text) tracked = names[pick:Get() or ""] return end end
+end
 local function watchGuards()
 	readGuards()
 	local list, rows = {}, {}
 	for _, g in pairs(guards) do list[#list + 1] = g end
 	table.sort(list, function(a, b) local x, y = a.need or math.huge, b.need or math.huge if x ~= y then return x < y end return a.name < b.name end)
 	for _, g in ipairs(list) do
-		rows[#rows + 1] = ("%s   %s   needs %s speed   %s"):format(g.safe and "SAFE" or "slow", g.name, g.need and short(math.round(g.need)) or "?", g.doing)
+		rows[#rows + 1] = { Title = g.name, Text = g.doing, Value = g.need and short(math.round(g.need)) or "?", Note = "speed needed", Tag = g.safe and "SAFE" or "TOO FAST", TagTone = g.safe and "good" or "bad" }
 		local stage = g.me and g.state or nil -- one warning when it wakes up, one when it starts running
 		if stage and stage ~= chasing[g.id] and cfg.chase and (stage == "Waking" or stage == "Chasing") then
 			UI:Notify({ Title = stage == "Waking" and "A guard is waking up" or "RUN! A guard is after you", Text = g.name .. (g.safe and ". You're fast enough, keep going." or ". You're slower than it.") })
 		end
 		chasing[g.id] = stage
 	end
-	areas:SetText(table.concat(rows, "\n"))
+	areas:Set(rows)
+	local nextUp -- the slowest guard you still can't outrun
+	for _, g in ipairs(list) do if g.need and not g.safe and not nextUp then nextUp = g end end
+	if nextUp then
+		goal:Set({ Tag = "Next area", Tone = "info", Title = nextUp.name, Text = "Get faster than this guard and its eggs are yours.", Bar = nextUp.need > 0 and mySpeed / nextUp.need or 0,
+			Chips = { { "Your speed", short(mySpeed) }, { "You need", short(math.ceil(nextUp.need)) }, { "Missing", short(math.ceil(nextUp.need - mySpeed)), "warn" } } })
+	elseif #list > 0 then goal:Set({ Tag = "Guards", Tone = "good", Title = "You outrun every guard", Text = "Every egg in the field is safe for you to take." }) end
 	retag()
 end
+local bestEgg
+mySpot = function()
+	local eggs, guardsNow = {}, {}
+	for i = 1, math.min(8, #field) do local e = field[i] eggs[i] = ("%s %s in %s $%s/s %s"):format(e.rarity, e.name, e.areaName, short(e.money), e.safe and "safe" or "guard is faster") end
+	for _, g in pairs(guards) do guardsNow[#guardsNow + 1] = ("%s needs %s speed, %s"):format(g.name, g.need and short(g.need) or "?", g.doing) end
+	return ("speed %s. Eggs: %s. Guards: %s"):format(short(mySpeed), table.concat(eggs, "; "), table.concat(guardsNow, "; "))
+end
+local began, startRate = os.clock(), nil
+pointBest = function() if bestEgg then pointAt(bestEgg.uid) end end
 local function step()
 	readField()
 	readMine()
@@ -262,7 +293,7 @@ local function step()
 	for _, e in ipairs(field) do
 		if e.safe and e.state == "Slot" and not best then best = e end
 		if #lines < 10 and shown(e) then
-			lines[#lines + 1] = ("$%s/s   %s   %s   %s%s"):format(short(e.money), e.name, e.rarity, e.areaName, e.safe and "" or "   (too slow)")
+			lines[#lines + 1] = { Key = e.uid, Badge = #lines + 1, Title = e.name, Text = e.rarity .. " in " .. e.areaName, Value = "$" .. short(e.money), Note = "a second", Tag = not e.safe and "TOO SLOW" or nil, TagTone = "bad" }
 			local text = e.name .. "  $" .. short(e.money)
 			while by[text] do text = text .. " " end
 			by[text] = e.uid
@@ -277,13 +308,27 @@ local function step()
 		if chosen and names[pick:Get() or ""] ~= chosen then pick:Set("Nothing") end -- that egg is gone
 	end
 	tracked = names[pick:Get() or ""]
-	stats:Set("Best you can steal", best and best.name .. "  $" .. short(best.money) .. "/s" or "None yet")
+	local rate = read(me, "Money/s")
+	startRate = startRate or rate
+	bestEgg = best
+	stats:Set("Your money a second", "$" .. short(rate))
+	if best then
+		star:Set({ Tag = "Best egg you can steal", Tone = "good", Title = best.name .. (best.extra ~= "" and " (" .. best.extra .. ")" or ""), Text = best.rarity .. " in " .. best.areaName .. ". You're faster than its guard.",
+			Chips = { { "Money a second", "$" .. short(best.money), "good" }, { "Adds to yours", rate > 0 and ("+%d%%"):format(math.min(best.money / rate * 100, 99999)) or "all of it" }, { "An hour", "$" .. short(best.money * 3600) } },
+			Action = tracked == best.uid and "Hide the line" or "Point me to it" })
+	else star:Set({ Tag = "Best egg you can steal", Title = "None right now", Text = "Every egg out there has a guard that's faster than you, or someone is carrying it." }) end
+	session:Set({
+		{ Title = "Money a second", Text = "When you opened this: $" .. short(startRate), Value = "$" .. short(rate), Tone = rate > startRate and "good" or nil },
+		{ Title = "Gained", Value = (rate >= startRate and "+$" or "-$") .. short(math.abs(rate - startRate)), Note = "a second", Text = "Eggs you hatched and sold" },
+		{ Title = "Time", Value = math.floor((os.clock() - began) / 60) .. " min" },
+	})
 	stats:Set("Your speed", short(mySpeed))
-	top:SetText(#lines > 0 and table.concat(lines, "\n") or "No eggs fit. Switch off \"Only guards I can outrun\" to see the rest.")
+	for _, row in ipairs(lines) do row.On = row.Key == tracked end
+	top:Set(lines)
 
 	local grow = {}
-	for _, e in ipairs(mine) do grow[#grow + 1] = e.name .. "   " .. (e.left == nil and "growing" or e.left <= 0 and "READY" or clock(e.left)) end
-	growing:SetText(#grow > 0 and table.concat(grow, "\n") or "You have no eggs growing.")
+	for _, e in ipairs(mine) do grow[#grow + 1] = { Title = e.name, Value = e.left == nil and "Growing" or e.left <= 0 and "Ready" or clock(e.left), Tone = e.left and e.left <= 0 and "good" or nil } end
+	growing:Set(grow)
 
 	-- alerts only speak about things that happen after the menu opened
 	local now, first = { eggs = {}, ready = {} }, known == nil
@@ -304,8 +349,8 @@ local function step()
 	local who = {}
 	for _, p in ipairs(Players:GetPlayers()) do who[#who + 1] = { name = p.DisplayName, money = read(p, "Money/s"), speed = read(p, "Speed") } end
 	table.sort(who, function(a, b) return a.money > b.money end)
-	for i, p in ipairs(who) do who[i] = ("$%s/s   %s   %s speed"):format(short(p.money), p.name, short(p.speed)) end
-	rich:SetText(table.concat(who, "\n"))
+	for i, p in ipairs(who) do who[i] = { Badge = i, Title = p.name, Text = short(p.speed) .. " speed", Value = "$" .. short(p.money), Note = "a second" } end
+	rich:Set(who)
 	retag()
 end
 conns[#conns + 1] = RunService.RenderStepped:Connect(draw)

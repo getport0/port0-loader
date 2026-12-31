@@ -1,5 +1,5 @@
 -- Port0 UI 1.0. UI:Window{Title,Subtitle,Key,OnClose} -> :Tab(name, icon, info) -> elements:
--- Section Label Profile Stats Button Toggle Slider Dropdown Input Keybind Color Chat. Also UI:Notify, :Splash, :KeyScreen, :Popup3D, :Status.
+-- Section Label Profile Stats Button Toggle Slider Dropdown Input Keybind Color Chat. Also UI:Notify, :Splash, :KeyScreen, :Popup3D, :Games, :Status.
 -- Loops go inside a toggle: Callback = function(on, active) while active() do task.wait() end end
 local TweenService, UIS, RunService = game:GetService("TweenService"), game:GetService("UserInputService"), game:GetService("RunService")
 local Http, Players = game:GetService("HttpService"), game:GetService("Players")
@@ -123,26 +123,38 @@ local Screen = new("ScreenGui", { Name = "Port0", ResetOnSpawn = false, ZIndexBe
 if not pcall(function() Screen.Parent = gethui and gethui() or game:GetService("CoreGui") end) then Screen.Parent = LocalPlayer:WaitForChild("PlayerGui") end
 
 ---------------------------------------------------------------- logo
--- The P from get.port0.org. Uses the site's image when the executor can show it, and draws the same shape from frames until then.
-local logoImage
-local waiting = {}
-task.spawn(function()
-	pcall(function()
-		if not isfolder("Port0") then makefolder("Port0") end
-		if not isfile("Port0/logo.png") then
-			for _, url in ipairs({ "https://port0-loader.onrender.com/logo.png", "https://get.port0.org/favicon.png" }) do
-				local ok, png = pcall(function() return game:HttpGet(url) end)
-				if ok and png:sub(2, 4) == "PNG" then writefile("Port0/logo.png", png) break end
-			end
+-- Two sizes of the P, white on see-through, made by make_mark.py. Falls back to drawing it from frames if the executor can't show files.
+local MARKS = { small = "iVBORw0KGgoAAAANSUhEUgAAACcAAAAsCAQAAABMbWl9AAAD0ElEQVR42p2XTagWZRTHf8/M3Ost8yMoycpSwkVkBX2BkVGbgrZh9LWJwqhoIeQmqKhNmFgQuUiwNkJIkbgoCYVKW93IxFYZGWRfBKk3P67ed+b5tXjnnTsz78e9ds7unXl+c855/uc8z4u4zklnjM5tp/zW93zUpSKmBmk63u0pL9Z+8Q1XiZi0cd+rnXliooW5hapnfdfLxayJc15ptrHdAH52bROI0xb/A9hDTruhDsQP1Qt25vS8SnPWuoG8MgvEJe6/qKg6jVy6MW4UU5EgjPEka8kIDLOAXMkiVrAKgIK0eiYFGffzFSkF/doZ4Qu807ed0kbaufqTC00MiMGs5eMucKLlCxwroSvdWdWtVwB9Xcza3w+DtF55YlIW/Vk1r4DRwimvMWSNGqUUFMBqbudWrqo9kX/5jH0EchJS3mcRW6oaBgoW8wIv1+NKxIU+70EvDNnVd8q2Co6JO8u69STzg+ksLIiPebQq7yDt6cOlJBITl3nS2Ej4vllY5vayrPmQLulYuKenMDPxrVq/5+qbvTRTd5cLhltu9GA1RRKDdxirFYX6NeXXPlFnBvRl3c+rW6qGCuKEv1UajOofXdimPljeaqau/eW1ZZV7s+7zxng7jcHrnW7UK/aBooVn3edNjYGZih83p2WGbGKCvOpYCcBednOY04Dl7+c4DgQio8yVTjW2W0+4fmBPhNYoT8QvquiiOoUv1cQYzZ32XjEzM2l5G46X+md7K/YbK1xHfVUcn8d0SQ2uq82WQv0y4TYCSVm1jCm2kdBhbgvII1DVUuAbGqrX/f2H3ZDZEryuVfWOdyWtb/5axTo6shTZzmJiqYgCOMxk1nrxRCWM4ZYQ6LCZB2tDXgKfQjvZre2DuLGXwbR8+lpND12Zn3BZe3y2o0gaoo1lUmvYygON46cgYzN/k2UjYLHVAYHl3Mx6nmCiD/Yj20goshGw1TzHGpKq/Zazgsv6DsZI4AKPc4YEs6GwtexlSd+TSCRtwCTlKQ6RUkA2RKBj7GAJM7WFEAgkDRl1o3yGj8jIYTAuQW7hRiLjo2YHBRnneJEPerDBOIBLRiqvm2LGd2zg0CyMgR0QgSP8QyBvCC9SkJMjCSkn2cw9TdgwGafi0yMOoSNu9OpBl9nByRYk7OAMG7mhFIrAOX7nGIc5wCQRSPuUObR2kYRd7GJp7Zp2nunauu71gzbOIfe6SErkVEtCCQGJjXo1cKEGjC1V0fqUgyJqauwooXxJEiZrZ1f3t8Y9f07zIWfKEaMHHDe5qPto378eXO9xczvu8Yp5jvah/h97EIQHQLLjFgAAAABJRU5ErkJggg==", large = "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" }
+local markImage = {}
+local function decode(data)
+	local out, bits, count = {}, 0, 0
+	local letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	for c in data:gmatch("[%w+/]") do
+		bits, count = bits * 64 + letters:find(c, 1, true) - 1, count + 6
+		if count >= 8 then
+			count = count - 8
+			out[#out + 1] = string.char(math.floor(bits / 2 ^ count))
+			bits = bits % 2 ^ count
 		end
-		logoImage = getcustomasset("Port0/logo.png")
+	end
+	return table.concat(out)
+end
+for size, data in pairs(MARKS) do
+	pcall(function()
+		local path = "Port0/p-" .. size .. "-1.png"
+		if not isfolder("Port0") then makefolder("Port0") end
+		if not isfile(path) then writefile(path, decode(data)) end
+		markImage[size] = getcustomasset(path)
 	end)
-	if logoImage then for _, fn in ipairs(waiting) do pcall(fn) end end
-	table.clear(waiting)
-end)
+end
 function UI:Mark(parent, height, props) -- `height` is the P's height; it sits on Theme.Back
 	local W, HT = 36.2, 40.5
 	local box = frame(parent, merge({ Name = "Mark", Size = offset(math.floor(height * W / HT + 0.5), height) }, props))
+	local image = markImage[height <= 28 and "small" or "large"]
+	if image then
+		new("ImageLabel", { BackgroundTransparency = 1, Image = image, Size = scale(1, 1) }, box)
+		return box
+	end
 	local function part(holder, w, h, x, y, pw, ph, color, r)
 		local f = new("Frame", { BackgroundColor3 = color, Position = scale(x / w, y / h), Size = scale(pw / w, ph / h) }, holder)
 		return r and round(f, 1) or f
@@ -159,12 +171,6 @@ function UI:Mark(parent, height, props) -- `height` is the P's height; it sits o
 	curve(0, 10.8, 13, 13, { 0, 0, 25.9 }, { 6.5, 6.5, 12.9 })
 	bar(0, 20.5, 6.5, 20)
 	bar(9.7, 10.8, 12.3, 6.5)
-	local function swap()
-		if not box.Parent then return end
-		for _, child in ipairs(box:GetChildren()) do child:Destroy() end
-		new("ImageLabel", { BackgroundTransparency = 1, Image = logoImage, ImageRectOffset = V2(47, 38), ImageRectSize = V2(109, 122), Size = scale(1, 1) }, box)
-	end
-	if logoImage then swap() else waiting[#waiting + 1] = swap end
 	return box
 end
 function UI:Wordmark(parent, height, props) -- the P is the first letter of Port0
@@ -286,6 +292,43 @@ function UI:Popup3D(opts)
 	holder:Destroy()
 	for _, s in ipairs(sheets) do s.gui:Destroy() end
 	return answer == true
+end
+
+-- Every game Port0 works in. Yields; returns "start" for the game you're in, or nil if closed.
+-- list: { { Name, Info, PlaceId, GameId, Here } }, onJoin(game)
+function UI:Games(list, onJoin)
+	local ROW, shown = 72, math.min(#list, 5)
+	local p = panel(420, 136 + shown * ROW, 20)
+	local body, result, finished = p.body, nil, false
+	self:Wordmark(body, 24, { Position = offset(28, 30) })
+	local close = button(body, { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -18, 0, 24), Size = offset(32, 32) })
+	icon(close, "x", 17, { AnchorPoint = CENTER, Position = scale(0.5, 0.5) })
+	text(body, #list .. " games", { Position = offset(28, 74), Size = UDim2.new(1, -56, 0, 20), TextColor3 = Theme.Dim })
+	local scroll = new("ScrollingFrame", {
+		AutomaticCanvasSize = AUTO, BackgroundTransparency = 1, CanvasSize = NONE, Position = offset(28, 106), ScrollBarImageColor3 = Theme.Line, ScrollBarThickness = #list > shown and 3 or 0, Size = UDim2.new(1, -56, 0, shown * ROW),
+	}, body)
+	stack(scroll, 8)
+	for i, g in ipairs(list) do
+		local card = round(frame(scroll, { BackgroundColor3 = Theme.Row, LayoutOrder = i, Size = UDim2.new(1, -2, 0, ROW - 8) }), 12)
+		edge(card)
+		round(new("ImageLabel", { BackgroundColor3 = Theme.Hover, Image = "rbxthumb://type=GameIcon&id=" .. g.GameId .. "&w=150&h=150", Position = offset(9, 9), Size = offset(46, 46) }, card), 9)
+		text(card, g.Name, { Font = Enum.Font.BuilderSansBold, Position = offset(67, 12), Size = UDim2.new(1, -168, 0, 20), TextSize = 17 })
+		text(card, g.Here and "You're here" or g.Info or "", { Position = offset(67, 33), Size = UDim2.new(1, -168, 0, 18), TextColor3 = g.Here and Theme.Good or Theme.Dim, TextSize = 14 })
+		local go = round(button(card, { AnchorPoint = V2(1, 0.5), BackgroundColor3 = g.Here and Theme.Accent or Theme.Hover, Font = Enum.Font.BuilderSansBold, Position = UDim2.new(1, -10, 0.5, 0), Size = offset(80, 36), Text = g.Here and "Start" or "Join", TextColor3 = g.Here and Theme.Back or Theme.Text }), 9)
+		go.Activated:Connect(function()
+			if finished then return end
+			if g.Here then result, finished = "start", true return end
+			go.Text = "Joining"
+			fire(onJoin, g)
+			task.delay(6, function() if go.Parent then go.Text = "Join" end end)
+		end)
+	end
+	close.Activated:Connect(function() finished = true end)
+	p.show(true)
+	repeat task.wait() until finished or destroyed
+	if not destroyed then p.show(false) task.wait(0.27) end
+	p.root:Destroy()
+	return result
 end
 
 -- The loader screen. Yields; returns the key once Check(key) says yes, or nil if closed. Check returns ok, message.

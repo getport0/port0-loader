@@ -405,6 +405,9 @@ local autopilot = Farm:Toggle({ Name = "Autopilot 24/7", Info = "Everything belo
 	for _, flag in ipairs(v and { "XAfk", "XBack" } or {}) do if UI.Flags[flag] then UI.Flags[flag]:Set(true) end end
 end })
 botRow = Farm:List({ Empty = "The builder is off." })
+local awayToggle
+local away = UI:Away({ OnHide = function() if awayToggle then awayToggle:Set(false) end end })
+awayToggle = Farm:Toggle({ Name = "Progress screen", Info = "Covers the game and stops drawing it, so your PC stays cool", Default = false, Callback = function(v) away:Show(v) end })
 Farm:Section("One by one", "Always off when you start.")
 pilot[1] = Farm:Toggle({ Name = "Auto train", Info = "Starts the next AI as soon as one is done", Default = false, Callback = function(v) cfg.train = v end })
 pilot[2] = Farm:Toggle({ Name = "Auto buy the best upgrade", Info = "Orders it with in-game cash", Default = false, Callback = function(v) cfg.buy = v if not v then forget() end end })
@@ -1203,6 +1206,14 @@ step = function()
 		{ Title = "At this speed", Value = money(profit * 60), Note = "an hour" , Text = "If nothing changes" },
 		{ Title = "Time", Value = mins >= 60 and ("%.1fh"):format(mins / 60) or math.floor(mins) .. " min" },
 	})
+
+	if away:IsShown() then
+		local up = 0
+		for _, pc in ipairs(pcs) do if pc.running then up = up + 1 end end
+		local share = training() and tonumber(run.Share) or nil
+		away:Set({ Big = { (profit > 0 and "+" or "") .. money(profit), "profit a minute" }, Status = cfg.build and bot.status or training() and "Training the next AI" or "Autopilot is off", Tone = cfg.build and bot.tone or nil, Bar = share, BarName = "Next AI, in training",
+			Stats = { { "Cash", money(have) }, { "Earned", money(earned), earned > 0 and "good" or nil }, { "Your AI", now < 0 and "None yet" or g.Name }, { "Compute", short(owned()) .. " TF" }, { "Computers running", up .. " of " .. #pcs, up < #pcs and "warn" or "good" }, { "Time", mins >= 60 and ("%.1f h"):format(mins / 60) or math.floor(mins) .. " min" } } })
+	end
 
 	local lines = {}
 	for i, p in ipairs(list) do

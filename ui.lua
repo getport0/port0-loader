@@ -28,6 +28,63 @@ local UI = {
 }
 env.__Port0UI = UI
 local Theme = UI.Theme
+---------------------------------------------------------------- seasons and themes
+-- A season lasts three months and has 10 versions. Raise Version with every release; after 10 comes the next season.
+UI.Release = { Season = 1, Version = 1, Of = 10, Name = "First Ride", News = {
+	"Autopilot for One Armed Drivers: drives, refuels, repairs",
+	"Auto play for Ragdoll Beasts and your base in Steal An Egg",
+	"Progress screen for farming while you're away",
+	"Themes that change with the time of year",
+	"Choose a theme yourself in the Extras tab",
+	"Free keys on get.port0.org",
+} }
+local LOOKS = { -- Accent, then the color behind everything, then what falls in the menu: { shape or letter, colors }
+	Classic = { Accent = rgb(250, 250, 250) },
+	["New Year"] = { Accent = rgb(255, 224, 138), Back = rgb(13, 11, 8), Fall = { "square", { rgb(255, 214, 102), rgb(255, 255, 255), rgb(190, 150, 255) } } },
+	Winter = { Accent = rgb(196, 226, 255), Back = rgb(9, 12, 17), Fall = { "round", { rgb(255, 255, 255), rgb(200, 226, 255) } } },
+	Valentine = { Accent = rgb(255, 190, 212), Back = rgb(17, 9, 13), Fall = { "♥", { rgb(255, 120, 160), rgb(255, 180, 205) } } },
+	Spring = { Accent = rgb(196, 240, 190), Back = rgb(9, 14, 11), Fall = { "round", { rgb(255, 190, 215), rgb(255, 225, 235) } } },
+	Easter = { Accent = rgb(226, 206, 255), Back = rgb(13, 11, 17), Fall = { "egg", { rgb(255, 205, 225), rgb(190, 225, 255), rgb(255, 240, 170), rgb(200, 240, 200) } } },
+	Summer = { Accent = rgb(255, 236, 150), Back = rgb(8, 13, 16), Fall = { "round", { rgb(255, 226, 120), rgb(130, 220, 240) } } },
+	Autumn = { Accent = rgb(255, 208, 160), Back = rgb(15, 11, 8), Fall = { "square", { rgb(232, 130, 52), rgb(196, 84, 40), rgb(238, 178, 70) } } },
+	Halloween = { Accent = rgb(255, 184, 108), Back = rgb(13, 9, 17), Fall = { "round", { rgb(255, 130, 30), rgb(150, 90, 220) } } },
+	Christmas = { Accent = rgb(255, 214, 214), Back = rgb(8, 14, 11), Fall = { "round", { rgb(255, 255, 255), rgb(236, 70, 70), rgb(90, 200, 120) } } },
+}
+UI.Looks = { "By date", "Classic", "New Year", "Winter", "Valentine", "Spring", "Easter", "Summer", "Autumn", "Halloween", "Christmas" }
+local function easter(y) -- day of the year Easter Sunday falls on, as month and day
+	local a, b, c = y % 19, y // 100, y % 100
+	local h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+	local l = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+	local m = (a + 11 * h + 22 * l) // 451
+	return (h + l - 7 * m + 114) // 31, (h + l - 7 * m + 114) % 31 + 1
+end
+function UI.LookFor(y, m, d)
+	local day = m * 100 + d
+	local em, ed = easter(y)
+	local gap = (os.time({ year = y, month = m, day = d, hour = 12 }) - os.time({ year = y, month = em, day = ed, hour = 12 })) / 86400
+	if day >= 1230 or day <= 106 then return "New Year" end
+	if day >= 1201 then return "Christmas" end
+	if day >= 1015 and day <= 1031 or day >= 1101 and day <= 1102 then return "Halloween" end
+	if day >= 207 and day <= 215 then return "Valentine" end
+	if gap >= -10 and gap <= 1.5 then return "Easter" end
+	return m <= 2 and "Winter" or m <= 5 and "Spring" or m <= 8 and "Summer" or "Autumn"
+end
+do
+	local ok, saved = pcall(function() return isfile("Port0/theme.txt") and readfile("Port0/theme.txt") end)
+	local now = os.date("*t")
+	UI.LookPick = ok and saved and LOOKS[saved] and saved or "By date"
+	UI.Look = UI.LookPick ~= "By date" and UI.LookPick or UI.LookFor(now.year, now.month, now.day)
+	local look = LOOKS[UI.Look]
+	Theme.Accent = look.Accent
+	if look.Back then -- the whole menu leans a little toward the theme's color
+		local base = Theme.Back
+		for _, k in ipairs({ "Side", "Row", "Hover", "Line" }) do
+			local c = Theme[k]
+			Theme[k] = Color3.new(math.clamp(c.R + look.Back.R - base.R, 0, 1), math.clamp(c.G + look.Back.G - base.G, 0, 1), math.clamp(c.B + look.Back.B - base.B, 0, 1))
+		end
+		Theme.Back = look.Back
+	end
+end
 local connections, windows, destroyed = {}, {}, false
 
 local function new(class, props, parent)
@@ -1004,6 +1061,29 @@ function UI:Window(opts)
 	local spot = UI._iconSpot or V2(18, 150)
 	local bubble = round(button(Screen, { BackgroundColor3 = Theme.Back, Name = "Reopen", Position = offset(spot.X, spot.Y), Size = offset(56, 56), Visible = false, ZIndex = 5 }), 28)
 	win._reopen = bubble
+	-- a few snowflakes, leaves, hearts or eggs, whatever the theme has, slowly falling behind the menu
+	local fall = LOOKS[UI.Look].Fall
+	if fall then
+		local sky = frame(p.body, { Name = "Sky", Size = scale(1, 1), ZIndex = 0 })
+		local bits = {}
+		for i = 1, 16 do
+			local size, color = math.random(4, 8), fall[2][i % #fall[2] + 1]
+			local bit
+			if fall[1] == "round" or fall[1] == "egg" or fall[1] == "square" then
+				bit = round(frame(sky, { BackgroundColor3 = color, BackgroundTransparency = 0.55, Size = fall[1] == "egg" and offset(size + 3, size + 7) or offset(size, size), ZIndex = 0 }), fall[1] == "square" and 1 or 20)
+			else bit = text(sky, fall[1], { Size = offset(18, 18), TextColor3 = color, TextSize = size + 9, TextTransparency = 0.45, TextXAlignment = MID, ZIndex = 0 }) end
+			bits[i] = { o = bit, x = math.random(), y = math.random(), v = 0.02 + math.random() * 0.035, s = math.random() * 6 }
+		end
+		on(RunService.Heartbeat, function(dt)
+			if not win._open then return end
+			for _, b in ipairs(bits) do
+				b.y = b.y + b.v * dt
+				if b.y > 1.03 then b.y, b.x = -0.03, math.random() end
+				b.o.Position = scale(b.x + math.sin(os.clock() * 0.6 + b.s) * 0.012, b.y)
+				b.o.Rotation = fall[1] ~= "round" and math.sin(os.clock() * 0.8 + b.s) * 35 or 0
+			end
+		end)
+	end
 	soft(bubble)
 	local ring = edge(bubble)
 	ring.Thickness = 1.5
@@ -1151,6 +1231,14 @@ function UI:Extras(win, opts) -- opts: NoBar, Resume = code that starts the scri
 			old = {}
 		end
 	end
+	local news = self.Release
+	tab:Card({}):Set({ Tag = "Season " .. news.Season .. ", version " .. news.Version .. " of " .. news.Of, Tone = "info", Title = news.Name, Text = table.concat(news.News, "\n"), Bar = news.Version / news.Of })
+	tab:Dropdown({ Name = "Theme", Info = "By date changes it for Christmas, Halloween, Easter and more", Options = self.Looks, Default = self.LookPick, Callback = function(v)
+		if not v or v == self.LookPick then return end
+		self.LookPick = v
+		pcall(function() if not isfolder("Port0") then makefolder("Port0") end writefile("Port0/theme.txt", v) end)
+		UI:Notify({ Title = "Theme: " .. v, Text = "You'll see it the next time you start the script." })
+	end })
 	tab:Section("See better")
 	local bright, dark = changer()
 	tab:Toggle({ Name = "Full bright", Info = "No more dark places", Flag = "XBright", Callback = function(v, active)
@@ -1243,6 +1331,19 @@ function UI:Extras(win, opts) -- opts: NoBar, Resume = code that starts the scri
 	end })
 	tab:Slider({ Name = "Camera speed", Min = 10, Max = 300, Step = 10, Default = 60, Flag = "XCamSpeed", Callback = function(n) speed = n end })
 
+	local mine, code = pcall(function() return isfile("Port0/admin.lua") and readfile("Port0/admin.lua") end)
+	if mine and code then -- only on the owner's PC: the file isn't online anywhere, and it checks the account itself
+	tab:Section("Owner")
+	tab:Button({ Name = "Open admin commands", Info = "Only on your account. Press ; to type a command", Callback = function()
+		task.spawn(function()
+			local ok, why = pcall(function()
+				assert(loadstring(code))()
+				if not env.Port0Admin then error("This only works on the owner's account.", 0) end
+			end)
+			if not ok then UI:Notify({ Title = "Couldn't open the commands", Text = tostring(why) }) end
+		end)
+	end })
+	end
 	tab:Section("Connection")
 	local afk
 	tab:Toggle({ Name = "Stay connected", Info = "Roblox won't kick you for being idle", Flag = "XAfk", Callback = function(v)
@@ -1270,7 +1371,7 @@ function UI:Extras(win, opts) -- opts: NoBar, Resume = code that starts the scri
 				going = true
 				for _ = 1, 20 do -- your internet may need a while too
 					task.wait(8)
-					leave(function() Teleport:Teleport(game.PlaceId, LocalPlayer) end)
+					leave(function() Teleport:Teleport(opts.Place or game.PlaceId, LocalPlayer) end)
 					task.wait(22)
 				end
 				going = false
@@ -1280,7 +1381,7 @@ function UI:Extras(win, opts) -- opts: NoBar, Resume = code that starts the scri
 	local hop = 0
 	tab:Button({ Name = "Go to another server", Info = "Press twice", Callback = function()
 		if os.clock() - hop > 5 then hop = os.clock() UI:Notify({ Title = "Press it again to switch server" }) return end
-		local ok = leave(function() Teleport:Teleport(game.PlaceId, LocalPlayer) end)
+		local ok = leave(function() Teleport:Teleport(opts.Place or game.PlaceId, LocalPlayer) end)
 		UI:Notify({ Title = ok and "Finding another server" or "Couldn't switch server" })
 	end })
 	local asked = 0
@@ -1290,6 +1391,83 @@ function UI:Extras(win, opts) -- opts: NoBar, Resume = code that starts the scri
 		UI:Notify({ Title = ok and "Rejoining" or "Couldn't rejoin" })
 	end })
 	return tab
+end
+
+---------------------------------------------------------------- progress screen for farming while you're away
+-- h = UI:Away({ Title = "Build an AI" }). h:Show(true) covers the game and switches its 3D view off, so your PC stays cool.
+-- h:Set({ Status, Tone, Big = { "text", "label" }, Stats = { { "Name", "value", tone } }, Bar = 0-1, Note })
+function UI:Away(opts)
+	opts = opts or {}
+	-- its own layer, over everything: also under Roblox's top bar, where the game's own text would shine through
+	local layer = new("ScreenGui", { Name = "Port0Away", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 55, IgnoreGuiInset = true, Enabled = false }, Screen.Parent)
+	pcall(function() layer.ScreenInsets = Enum.ScreenInsets.None layer.ClipToDeviceSafeArea = false end)
+	Screen.Destroying:Connect(function() layer:Destroy() end)
+	local cover = frame(layer, { Active = true, BackgroundColor3 = Theme.Back, Size = scale(1, 1) })
+	local mid = frame(cover, { AnchorPoint = CENTER, AutomaticSize = AUTO, Position = scale(0.5, 0.48), Size = offset(560, 0) })
+	local list = stack(mid, 0)
+	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	local fit = new("UIScale", {}, mid)
+	local function size() fit.Scale = math.clamp(math.min(layer.AbsoluteSize.X / 640, layer.AbsoluteSize.Y / 640), 0.4, 1.3) end
+	on(layer:GetPropertyChangedSignal("AbsoluteSize"), size)
+	size()
+	local order = 0
+	local function nextUp() order = order + 1 return order end
+	local function gap(px) frame(mid, { LayoutOrder = nextUp(), Size = offset(1, px) }) end
+	local function line(tall, props) return text(mid, "", merge({ LayoutOrder = nextUp(), Size = UDim2.new(1, 0, 0, tall), TextXAlignment = MID }, props)) end
+	self:Mark(mid, 30, { LayoutOrder = nextUp() })
+	gap(26)
+	local big = line(66, { Font = HEAD, TextSize = 64 })
+	gap(6)
+	local bigName = line(22, { TextColor3 = Theme.Dim, TextSize = 17 })
+	gap(18)
+	local status = line(24, { Font = Enum.Font.BuilderSansBold, TextSize = 18 })
+	gap(34)
+	local meter = frame(mid, { LayoutOrder = nextUp(), Size = UDim2.new(1, 0, 0, 58), Visible = false })
+	local meterName = text(meter, "", { Size = UDim2.new(0.7, 0, 0, 18), TextColor3 = Theme.Dim, TextSize = 15 })
+	local meterValue = text(meter, "", { AnchorPoint = V2(1, 0), Font = Enum.Font.BuilderSansBold, Position = scale(1, 0), Size = UDim2.new(0.3, 0, 0, 18), TextSize = 15, TextXAlignment = Enum.TextXAlignment.Right })
+	local bar = round(frame(meter, { BackgroundColor3 = Theme.Line, Position = offset(0, 27), Size = UDim2.new(1, 0, 0, 5) }), 3)
+	local fill = round(frame(bar, { BackgroundColor3 = Theme.Accent, Size = scale(0, 1) }), 3)
+	local grid = frame(mid, { LayoutOrder = nextUp(), Size = UDim2.new(1, 0, 0, 0) })
+	local back = round(button(cover, { AnchorPoint = V2(0.5, 1), BackgroundTransparency = 1, Font = Enum.Font.BuilderSansMedium, Position = UDim2.new(0.5, 0, 1, -34), Size = offset(170, 38), Text = "Show the game", TextColor3 = Theme.Dim, TextSize = 16 }), 10)
+	edge(back)
+	on(back.MouseEnter, function() tween(back, 0.15, { TextColor3 = Theme.Text }) end)
+	on(back.MouseLeave, function() tween(back, 0.15, { TextColor3 = Theme.Dim }) end)
+	local tiles, h, shown = {}, {}, false
+	local function put(label, v) v = v and tostring(v) or "" if label.Text ~= v then label.Text = v end end
+	function h:Set(d) -- Big = { number, what it is }, Status, Tone, Bar = 0..1, BarName, Stats = up to six { name, value, tone }
+		if not shown then return end
+		put(big, d.Big and d.Big[1]) put(bigName, d.Big and d.Big[2]) put(status, d.Status)
+		status.TextColor3 = tone(d.Tone) or Theme.Text
+		meter.Visible = d.Bar ~= nil
+		if d.Bar then
+			local share = math.clamp(d.Bar, 0, 1)
+			put(meterName, d.BarName) put(meterValue, math.floor(share * 100 + 0.5) .. "%")
+			tween(fill, 0.4, { Size = scale(share, 1) })
+		end
+		local stats = d.Stats or {}
+		grid.Size = UDim2.new(1, 0, 0, math.ceil(#stats / 3) * 74)
+		for i = 1, math.max(#stats, #tiles) do
+			if not tiles[i] then -- two quiet rows of three, a thin line above each row
+				local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+				local t = frame(grid, { Position = UDim2.new(col / 3, 0, 0, row * 74), Size = UDim2.new(1 / 3, 0, 0, 74) })
+				frame(t, { BackgroundColor3 = Theme.Line, Size = UDim2.new(1, 0, 0, 1) })
+				tiles[i] = { box = t, name = text(t, "", { Position = offset(0, 15), Size = UDim2.new(1, -12, 0, 16), TextColor3 = Theme.Dim, TextSize = 14 }), value = text(t, "", { Font = Enum.Font.BuilderSansBold, Position = offset(0, 34), Size = UDim2.new(1, -12, 0, 24), TextSize = 21 }) }
+			end
+			local c = stats[i]
+			tiles[i].box.Visible = c ~= nil
+			if c then put(tiles[i].name, c[1]) put(tiles[i].value, c[2]) tiles[i].value.TextColor3 = tone(c[3]) or Theme.Text end
+		end
+	end
+	function h:IsShown() return shown end
+	function h:Show(v)
+		v = v == true
+		if shown == v then return end
+		shown, layer.Enabled = v, v
+		pcall(function() RunService:Set3dRenderingEnabled(not v) end)
+	end
+	back.Activated:Connect(function() if opts.OnHide then opts.OnHide() else h:Show(false) end end)
+	self._away = h
+	return h
 end
 
 ---------------------------------------------------------------- the owner's AI
@@ -1431,6 +1609,7 @@ function Window:Load(name) -- returns ok, err. Also finds settings saved by the 
 	end)
 end
 function UI:Destroy()
+	if self._away then self._away:Show(false) end -- never leave the game's 3D view off
 	if destroyed then return end
 	destroyed = true
 	for _, win in ipairs(windows) do win:Close(true) end
